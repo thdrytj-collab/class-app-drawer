@@ -1,8 +1,8 @@
 // 교실 서랍 서비스워커 — 인터넷이 잠깐 끊겨도 마지막 화면을 보여줌
 // 항상 최신 파일을 먼저 받아오고(네트워크 우선), 실패할 때만 저장본을 씀
 // (Firebase 같은 다른 사이트 요청은 건드리지 않음)
-const CACHE = 'classdrawer-v1';
-const SHELL = ['./', './index.html', './js/backend.js', './js/apps.js', './js/firebase-config.js', './apps/settings.js', './apps/classdrawer.js', './manifest.webmanifest', './pwa/icon-192.png', './pwa/icon-512.png'];
+const CACHE = 'classdrawer-v2';
+const SHELL = ['./', './index.html', './js/backend.js', './js/apps.js', './js/firebase-config.js', './apps/settings.js', './apps/list.json', './apps/classdrawer.js', './manifest.webmanifest', './pwa/icon-192.png', './pwa/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}));

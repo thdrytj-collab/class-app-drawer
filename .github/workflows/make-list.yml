@@ -1,0 +1,30 @@
+# apps/ 폴더에 앱을 올리거나 지우면 앱 목록(apps/list.json)을 자동으로 새로 만듦
+name: 앱 목록 만들기
+on:
+  push:
+    branches: [main]
+    paths: ['apps/**', '!apps/list.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: make-list
+  cancel-in-progress: false
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/make-list.mjs
+      - name: 바뀌었으면 커밋
+        run: |
+          if git diff --quiet -- apps/list.json; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/list.json
+          git commit -m "앱 목록 자동 갱신"
+          git pull --rebase
+          git push

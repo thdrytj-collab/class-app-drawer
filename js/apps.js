@@ -70,18 +70,32 @@ export function makeId(s) {
   return id || '_';
 }
 
+/* 앱 목록: apps/list.json (GitHub Actions가 앱을 올릴 때마다 자동으로 만듦)
+   → 사이트 안의 파일이라 반 전체가 같은 인터넷에서 동시에 열어도 막히지 않음.
+   list.json을 못 읽을 때만 GitHub API(1시간 60번 제한)로 한 번 더 시도 */
+async function fetchList() {
+  const r = await fetch('apps/list.json?v=' + Date.now(), { cache: 'no-cache' });
+  if (!r.ok) throw new Error('nolist');
+  const j = await r.json();
+  if (!Array.isArray(j.files)) throw new Error('nolist');
+  return { files: j.files, dirs: (j.dirs || []).filter(d => d !== 'icons'), images: j.images || [] };
+}
+
 export async function loadAppList() {
   const settings = await loadSettings();
   const repo = detectRepo(settings);
   let data = null, note = '';
-  if (repo) {
-    try {
-      data = parseTree(await fetchTree(repo));
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ data, at: Date.now() })); } catch (e) {}
-    } catch (e) {
-      let c = null; try { c = JSON.parse(localStorage.getItem(CACHE_KEY)); } catch (x) {}
-      if (c) { data = c.data; note = e.message === 'limit' ? '잠시 후 새로고침하면 최신 목록이 떠요 (저장된 목록 표시 중)' : '저장된 목록을 보여주는 중이에요'; }
+  try { data = await fetchList(); }
+  catch (e) {
+    if (repo) {
+      try { data = parseTree(await fetchTree(repo)); }
+      catch (x) { if (x.message === 'limit') note = '잠시 후 새로고침하면 최신 목록이 떠요 (저장된 목록 표시 중)'; }
     }
+  }
+  if (data) { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ data, at: Date.now() })); } catch (e) {} }
+  else {
+    let c = null; try { c = JSON.parse(localStorage.getItem(CACHE_KEY)); } catch (x) {}
+    if (c) { data = c.data; note = note || '저장된 목록을 보여주는 중이에요'; }
   }
   if (!data) {
     // 깃허브 밖(내 컴퓨터 미리보기)에서는 settings.js에 적힌 앱만

@@ -18,7 +18,9 @@
 import { firebaseConfig } from './firebase-config.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
-export const mode = firebaseConfig && firebaseConfig.apiKey ? 'firebase' : 'demo';
+// 주소 끝에 ?demo 를 붙이면 Firebase 대신 체험 모드로 열림 (화면 확인용, 이 브라우저에만 저장)
+const forceDemo = /[?&]demo\b/.test(location.search);
+export const mode = firebaseConfig && firebaseConfig.apiKey && !forceDemo ? 'firebase' : 'demo';
 
 export const CODE_RE = /^[a-z0-9]{2,12}$/;
 export const studentEmail = (code, num) => `${code}-${Number(num)}@students.example.com`;
@@ -71,6 +73,16 @@ export const resetPin = (uid, pin) => impl.resetPin(uid, String(pin));
 export const removeStudent = uid => impl.removeStudent(uid);
 export const loadProgressOf = uid => impl.loadProgress(uid);
 export const clearProgressOf = (uid, appId) => impl.clearProgress(uid, appId);
+
+/* 학급 삭제: 그 반 학생 계정·PIN·진행 상황을 모두 지우고 학급도 지움 (되돌릴 수 없음)
+   onStep(지운 수, 전체 수) 로 진행 표시 */
+export async function deleteClass(code, onStep) {
+  const list = await impl.listStudents(code);
+  let n = 0;
+  for (const s of list) { await impl.removeStudent(s.uid); n++; onStep && onStep(n, list.length); }
+  await impl.deleteClassDoc(code);
+  return n;
+}
 
 function parseState(s) { if (typeof s !== 'string') return s ?? null; try { return JSON.parse(s); } catch (e) { return null; } }
 function bySort(a, b) { return a.num - b.num; }
@@ -159,6 +171,7 @@ async function firebaseImpl() {
       await F.setDoc(d('classes', code), { name: name || code, at: Date.now() });
     },
     renameClass: (code, name) => F.updateDoc(d('classes', code), { name }),
+    deleteClassDoc: code => F.deleteDoc(d('classes', code)),
     async listStudents(code) {
       const [s, p] = await Promise.all([
         F.getDocs(F.query(F.collection(db, 'students'), F.where('classCode', '==', code))),
@@ -297,6 +310,7 @@ function demoImpl() {
       db.classes[code] = { name: name || code, at: Date.now() }; save(db);
     },
     async renameClass(code, name) { const db = needTeacher(); db.classes[code].name = name; save(db); },
+    async deleteClassDoc(code) { const db = needTeacher(); delete db.classes[code]; save(db); },
     async listStudents(code) {
       await wait(); const db = needTeacher();
       return Object.entries(db.students).filter(([, s]) => s.classCode === code)

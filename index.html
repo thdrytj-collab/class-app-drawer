@@ -611,11 +611,15 @@ function queueSave(a,d){
   if(patch.done && !wasDone) toast(`🎉 「${a.name}」 완료!`);
   if(S.preview){ if(!previewWarned){ previewWarned=true; toast('선생님 미리보기라 저장하지 않아요'); } return; }
   pending[a.id]=Object.assign(pending[a.id]||{},patch);
-  $('vSave').textContent='저장 중…';
-  clearTimeout(saveTimer); saveTimer=setTimeout(flushAll,1500);
+  $('vSave').textContent='저장 대기…';
+  // 무료 한도(하루 쓰기 2만 번)를 지키려고 5초에 한 번만 모아서 저장.
+  // 다 했을 때(done)는 바로 저장. 앱을 닫거나 창을 내려도 바로 저장.
+  if(patch.done){ flushAll(); return; }
+  if(!saveTimer) saveTimer=setTimeout(flushAll,SAVE_GAP);
 }
+const SAVE_GAP=5000;
 async function flushAll(){
-  clearTimeout(saveTimer);
+  clearTimeout(saveTimer); saveTimer=null;
   const ids=Object.keys(pending); if(!ids.length) return;
   const jobs=ids.map(id=>{ const patch=pending[id]; delete pending[id];
     return B.saveMyProgress(id,patch).catch(e=>{ pending[id]=Object.assign(patch,pending[id]||{}); throw e; }); });
