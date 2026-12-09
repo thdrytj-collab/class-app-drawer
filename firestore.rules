@@ -1,0 +1,55 @@
+rules_version = '2';
+// 교실 서랍 Firestore 보안 규칙
+// Firebase 콘솔 → Firestore Database → 규칙 탭에 통째로 붙여 넣고 "게시"
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me(uid) { return signedIn() && request.auth.uid == uid; }
+    function isTeacher() {
+      return signedIn() && exists(/databases/$(database)/documents/teachers/$(request.auth.uid));
+    }
+    function isStudent() {
+      return signedIn() && exists(/databases/$(database)/documents/students/$(request.auth.uid));
+    }
+
+    // 선생님 등록: 처음 한 번만 (meta/lock을 같이 만들어야 하고, lock이 생기면 끝)
+    match /meta/lock {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.by == request.auth.uid
+        && existsAfter(/databases/$(database)/documents/teachers/$(request.auth.uid));
+    }
+    match /teachers/{uid} {
+      allow read: if me(uid);
+      allow create: if me(uid)
+        && !exists(/databases/$(database)/documents/meta/lock)
+        && getAfter(/databases/$(database)/documents/meta/lock).data.by == uid;
+    }
+
+    match /classes/{code} {
+      allow read: if signedIn();
+      allow write: if isTeacher();
+    }
+
+    // 학생 정보: 본인과 선생님만 읽기, 선생님만 쓰기
+    match /students/{uid} {
+      allow read: if me(uid) || isTeacher();
+      allow write: if isTeacher();
+    }
+
+    // PIN: 선생님만 (PIN 바꾸기·카드 인쇄용)
+    match /pins/{uid} {
+      allow read, write: if isTeacher();
+    }
+
+    // 진행 상황: 학생 본인만 쓰기, 본인과 선생님만 읽기, 선생님은 지우기 가능
+    match /progress/{uid}/apps/{appId} {
+      allow read: if me(uid) || isTeacher();
+      allow create, update: if me(uid) && isStudent()
+        && request.resource.data.keys().hasOnly(['percent', 'done', 'state', 'opens', 'lastOpened', 'updatedAt'])
+        && (!('state' in request.resource.data) || request.resource.data.state == null
+            || (request.resource.data.state is string && request.resource.data.state.size() <= 100000));
+      allow delete: if isTeacher();
+    }
+  }
+}

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>구구단 연습</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<script src="../classdrawer.js"></script>
+<style>
+  :root{--cream:#FBF9F2;--ink:#2F3B33;--soft:#6B776E;--line:#E6E2D6;--mint:#A6DCB8;--leaf:#C9E7AE;--butter:#F6E3A3;--rose:#F3BEBE}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Pretendard",-apple-system,"Malgun Gothic",sans-serif;background:var(--cream);color:var(--ink);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:28px 16px}
+  button{font:inherit;color:inherit;border:0;cursor:pointer}
+  h1{font-size:28px}
+  .hi{color:var(--soft);margin-top:6px;font-size:16px;min-height:22px}
+  .bar{width:min(520px,100%);height:14px;border-radius:7px;background:#fff;box-shadow:inset 0 0 0 1.5px var(--line);margin:18px 0 6px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--mint);transition:width .3s}
+  .pct{font-size:14px;color:var(--soft)}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:22px;width:min(520px,100%)}
+  .dan{aspect-ratio:1;border-radius:22%;background:#fff;box-shadow:0 0 0 1.5px var(--line),0 4px 10px rgba(47,59,51,.08);font-size:28px;font-weight:800;position:relative}
+  .dan small{display:block;font-size:14px;font-weight:600;color:var(--soft)}
+  .dan.ok{background:var(--leaf)}
+  .dan.ok::after{content:"✓";position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center}
+  .dan:hover{transform:translateY(-2px)}
+  #quiz{display:none;flex-direction:column;align-items:center;margin-top:30px;gap:16px}
+  .q{font-size:56px;font-weight:800;font-variant-numeric:tabular-nums}
+  input{font:inherit;font-size:40px;width:160px;text-align:center;padding:8px;border-radius:12px;border:3px solid var(--ink);background:#fff}
+  .row{display:flex;gap:10px}
+  .btn{padding:12px 22px;border-radius:10px;font-weight:700;font-size:18px;background:var(--mint)}
+  .btn.gray{background:#fff;box-shadow:inset 0 0 0 1.5px var(--line)}
+  .msg{font-size:18px;min-height:26px;font-weight:600}
+  .msg.no{color:#B5545C}
+  .done{margin-top:20px;padding:14px 20px;border-radius:12px;background:var(--butter);font-weight:700;display:none}
+  .reset{margin-top:28px;font-size:13px;color:var(--soft);background:none;text-decoration:underline}
+</style>
+</head>
+<body>
+  <h1>✖️ 구구단 연습</h1>
+  <div class="hi" id="hi"></div>
+  <div class="bar"><i id="bar" style="width:0"></i></div>
+  <div class="pct" id="pct">0 / 8단</div>
+
+  <div id="pick">
+    <div class="grid" id="grid"></div>
+    <div class="done" id="done">🎉 2단부터 9단까지 모두 끝냈어요!</div>
+  </div>
+
+  <div id="quiz">
+    <div class="q" id="q"></div>
+    <input id="ans" inputmode="numeric" autocomplete="off">
+    <div class="msg" id="msg"></div>
+    <div class="row"><button class="btn gray" id="back">← 단 고르기</button><button class="btn" id="ok">확인</button></div>
+  </div>
+
+  <button class="reset" id="reset">처음부터 다시 하기</button>
+
+<script>
+  var cleared = [], dan = 0, step = 1;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function draw() {
+    $('grid').innerHTML = '';
+    for (var d = 2; d <= 9; d++) (function (d) {
+      var b = document.createElement('button');
+      b.className = 'dan' + (cleared.indexOf(d) >= 0 ? ' ok' : '');
+      b.innerHTML = d + '<small>단</small>';
+      b.onclick = function () { start(d); };
+      $('grid').appendChild(b);
+    })(d);
+    var n = cleared.length;
+    $('bar').style.width = (n / 8 * 100) + '%';
+    $('pct').textContent = n + ' / 8단';
+    $('done').style.display = n === 8 ? 'block' : 'none';
+  }
+  function start(d) {
+    dan = d; step = 1;
+    $('pick').style.display = 'none'; $('quiz').style.display = 'flex';
+    ask();
+  }
+  function ask() {
+    $('q').textContent = dan + ' × ' + step + ' = ?';
+    $('ans').value = ''; $('msg').textContent = ''; $('msg').className = 'msg';
+    $('ans').focus();
+  }
+  function check() {
+    var v = parseInt($('ans').value, 10);
+    if (isNaN(v)) return;
+    if (v === dan * step) {
+      step++;
+      if (step > 9) {
+        if (cleared.indexOf(dan) < 0) cleared.push(dan);
+        cleared.sort();
+        var n = cleared.length;
+        if (n === 8) ClassDrawer.complete({ cleared: cleared });
+        else ClassDrawer.save({ percent: n / 8 * 100, state: { cleared: cleared } });
+        backToPick();
+        return;
+      }
+      ask();
+    } else {
+      $('msg').textContent = '다시 생각해 봐요!'; $('msg').className = 'msg no';
+      $('ans').select();
+    }
+  }
+  function backToPick() { $('quiz').style.display = 'none'; $('pick').style.display = 'block'; draw(); }
+
+  $('ok').onclick = check;
+  $('ans').addEventListener('keydown', function (e) { if (e.key === 'Enter') check(); });
+  $('back').onclick = backToPick;
+  $('reset').onclick = function () {
+    if (!confirm('지금까지 한 것을 지우고 처음부터 할까요?')) return;
+    cleared = []; ClassDrawer.reset(); backToPick();
+  };
+
+  // 교실 서랍에서 지난번 진행 상황을 받아와서 이어하기
+  ClassDrawer.onLoad(function (saved, student) {
+    if (saved && saved.state && saved.state.cleared) cleared = saved.state.cleared.slice();
+    var name = student ? (student.nick || (student.num + '번')) : '';
+    $('hi').textContent = name ? (cleared.length ? name + ', 이어서 해 볼까요?' : name + ', 반가워요!') : '';
+    draw();
+  });
+  draw();
+</script>
+</body>
+</html>

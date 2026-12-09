@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>교실 서랍</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="pwa/icon-192.png">
+<link rel="apple-touch-icon" href="pwa/icon-180.png">
+<meta name="theme-color" content="#FBF9F2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="교실 서랍">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --cream:#FBF9F2; --paper:#FFFFFF; --ink:#2F3B33; --ink-soft:#6B776E; --line:#E6E2D6;
+    --mint:#A6DCB8; --leaf:#C9E7AE; --butter:#F6E3A3; --rose:#F3BEBE;
+    --tile:200px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"Pretendard",-apple-system,"Malgun Gothic",sans-serif;
+    background:var(--cream);color:var(--ink);
+    overflow:hidden;user-select:none;-webkit-user-select:none;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+
+  /* ---------- 홈 ---------- */
+  #home{height:100%;display:grid;grid-template-rows:auto 1fr auto auto}
+  #home.hide{visibility:hidden}
+  .top{display:flex;align-items:center;justify-content:space-between;padding:22px 36px 0;gap:16px}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .mark{width:46px;height:46px;flex:0 0 46px}
+  .word{display:flex;flex-direction:column;line-height:1;min-width:0}
+  .logo{font-family:"Archivo Black","Pretendard",sans-serif;font-size:25px;letter-spacing:-.01em;font-style:italic;color:var(--ink)}
+  .logo span{color:transparent;-webkit-text-stroke:1.6px var(--ink);margin-left:3px}
+  .brand h1{font-size:13px;font-weight:600;color:var(--ink-soft);margin-top:5px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .right{display:flex;align-items:center;gap:18px}
+  .me{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 6px;border-radius:30px;background:var(--paper);box-shadow:0 0 0 1.5px var(--line)}
+  .me .av{width:36px;height:36px;border-radius:50%;background:var(--butter);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
+  .me .nm{font-weight:700;font-size:15px;line-height:1.15}
+  .me .nm small{display:block;font-size:12px;font-weight:600;color:var(--ink-soft)}
+  .me .out{font-size:13px;padding:6px 10px;border-radius:20px;background:var(--cream);box-shadow:inset 0 0 0 1.5px var(--line);font-weight:600;cursor:pointer}
+  .me .out:hover{background:var(--rose)}
+  .me.preview .av{background:var(--mint)}
+
+  /* 부팅 화면 */
+  #boot{position:fixed;inset:0;background:var(--cream);z-index:50;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:18px;transition:opacity .4s}
+  #boot.out{opacity:0;pointer-events:none}
+  #boot svg{width:110px;height:110px}
+  #boot svg rect.d{transform-box:fill-box;transform-origin:left center;animation:slide .5s cubic-bezier(.2,.9,.3,1.2) both}
+  #boot svg rect.d:nth-of-type(3){animation-delay:.12s}
+  #boot svg rect.d:nth-of-type(4){animation-delay:.24s}
+  #boot .logo{font-size:38px;animation:rise .5s .35s both}
+  @keyframes slide{from{transform:translateX(-40%);opacity:0}to{transform:none;opacity:1}}
+  @keyframes rise{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+  .clock{text-align:right;line-height:1.15}
+  .clock b{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+  .clock small{display:block;font-size:13px;color:var(--ink-soft)}
+
+  .shelf{display:flex;flex-direction:column;justify-content:center;min-height:0}
+  .shelf-label{padding:0 40px 10px;font-size:15px;color:var(--ink-soft);font-weight:600}
+  .shelf-label b{color:var(--ink)}
+  .row{display:flex;gap:22px;overflow-x:auto;overflow-y:visible;padding:14px 40px 22px;scroll-behavior:smooth;scrollbar-width:none}
+  .row::-webkit-scrollbar{display:none}
+
+  .tile{flex:0 0 var(--tile);display:flex;flex-direction:column;gap:10px;outline:none;position:relative}
+  .art{
+    width:var(--tile);height:var(--tile);border-radius:22%;position:relative;
+    display:flex;align-items:center;justify-content:center;overflow:hidden;
+    box-shadow:0 1px 2px rgba(47,59,51,.10),0 6px 16px rgba(47,59,51,.10);
+    outline:4px solid transparent;outline-offset:5px;
+    transition:transform .14s ease,outline-color .14s ease;
+  }
+  .art,.folder,.info,.vbar button,.bottom .acts button{cursor:pointer}
+  .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+  .art .emoji{font-size:calc(var(--tile)*.48);line-height:1;filter:drop-shadow(0 4px 6px rgba(47,59,51,.18))}
+  .art .letter{font-size:calc(var(--tile)*.44);font-weight:800;color:rgba(47,59,51,.78)}
+  .art::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(47,59,51,.08);pointer-events:none}
+  .tile.sel .art{outline-color:var(--ink);transform:translateY(-4px)}
+  .tile .name{font-size:17px;font-weight:700;line-height:1.3;word-break:keep-all;padding:0 2px;margin-top:4px}
+  .tile .meta{font-size:13px;color:var(--ink-soft);padding:0 2px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile .meta b{color:var(--ink);font-weight:700}
+  .info{
+    position:absolute;top:9%;right:9%;width:13%;height:13%;min-width:22px;min-height:22px;padding:0;z-index:2;
+    display:flex;align-items:center;justify-content:center;
+    filter:drop-shadow(0 0 2px rgba(255,255,255,.9));opacity:.85;transition:opacity .12s,transform .12s;
+  }
+  .info svg{width:100%;height:100%}
+  .info:hover{opacity:1;transform:scale(1.08)}
+  /* 진행 상황 */
+  .prog{position:absolute;left:12%;right:12%;bottom:9%;height:9px;border-radius:5px;background:rgba(255,255,255,.75);box-shadow:0 0 0 1.5px rgba(47,59,51,.12);overflow:hidden;z-index:2}
+  .prog i{display:block;height:100%;background:var(--ink);border-radius:5px}
+  .badge{position:absolute;top:8%;left:8%;width:15%;height:15%;min-width:24px;min-height:24px;border-radius:50%;background:var(--ink);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:calc(var(--tile)*.08);z-index:2;box-shadow:0 0 0 3px rgba(255,255,255,.85)}
+  .tile.done .art{box-shadow:0 1px 2px rgba(47,59,51,.10),0 6px 16px rgba(47,59,51,.10)}
+
+  .empty{margin:0 40px;padding:40px;border:2px dashed var(--line);border-radius:10px;color:var(--ink-soft);font-size:16px;line-height:1.7;max-width:640px;background:var(--paper)}
+  .empty b{color:var(--ink)}
+
+  /* 폴더 독 */
+  .dock{display:flex;justify-content:center;gap:26px;padding:6px 20px 18px;flex-wrap:wrap}
+  .folder{display:flex;flex-direction:column;align-items:center;gap:7px;outline:none}
+  .folder .dot{width:70px;height:70px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:30px;border:3px solid transparent;background:var(--paper);box-shadow:0 0 0 1px rgba(47,59,51,.1);transition:transform .12s}
+  .folder span{font-size:14px;font-weight:600;color:var(--ink-soft)}
+  .folder.on .dot{border-color:var(--ink)}
+  .folder.on span{color:var(--ink)}
+  .folder.kf .dot{transform:scale(1.08);outline:3px dashed var(--ink);outline-offset:3px}
+  .folder .count{font-size:11px;color:var(--ink-soft);margin-top:-5px}
+
+  .bottom{display:flex;justify-content:space-between;align-items:center;border-top:2px solid var(--line);padding:10px 30px;font-size:13px;color:var(--ink-soft)}
+  .bottom .keys kbd{display:inline-block;border:1.5px solid var(--line);border-bottom-width:3px;border-radius:5px;padding:0 6px;margin:0 2px;font-family:inherit;font-size:12px;color:var(--ink);background:var(--paper)}
+  .bottom .acts{display:flex;gap:8px}
+  .bottom .acts button{padding:6px 12px;border-radius:6px;border:1.5px solid var(--line);background:var(--paper);font-size:13px;color:var(--ink)}
+  .bottom .acts button:hover{background:var(--leaf)}
+
+  /* ---------- 로그인 ---------- */
+  #login{position:fixed;inset:0;z-index:40;background:var(--cream);display:none;align-items:center;justify-content:center;padding:20px;overflow:auto}
+  #login.show{display:flex}
+  .lbox{width:min(420px,100%);display:flex;flex-direction:column;align-items:center;gap:22px}
+  .lbox .brand{flex-direction:column;gap:12px}
+  .lbox .mark{width:72px;height:72px;flex-basis:72px}
+  .lbox .logo{font-size:30px}
+  .lcard{width:100%;background:var(--paper);border:2px solid var(--ink);border-radius:14px;padding:24px 24px 20px;display:flex;flex-direction:column;gap:14px}
+  .lcard h2{font-size:20px;text-align:center}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field label{font-size:14px;font-weight:700;color:var(--ink-soft)}
+  .field input{font:inherit;font-size:24px;font-weight:700;padding:10px 14px;border-radius:10px;border:2px solid var(--line);background:var(--cream);color:var(--ink);outline:none;width:100%;user-select:text}
+  .field input:focus{border-color:var(--ink);background:#fff}
+  .field input.pin{letter-spacing:.5em;text-align:center}
+  .two{display:grid;grid-template-columns:1fr 1.3fr;gap:12px}
+  .lgo{height:54px;border-radius:10px;background:var(--mint);font-size:19px;font-weight:800;margin-top:4px}
+  .lgo:hover{filter:brightness(.96)}
+  .lgo:disabled{opacity:.6;cursor:wait}
+  .lerr{min-height:20px;text-align:center;font-size:15px;font-weight:600;color:#B5545C}
+  .lfoot{font-size:13px;color:var(--ink-soft);text-align:center;line-height:1.7}
+  .lfoot a{color:var(--ink-soft)}
+  .demo{background:var(--butter);border-radius:10px;padding:10px 14px;font-size:14px;line-height:1.6;width:100%}
+
+  /* ---------- 앱 실행 화면 ---------- */
+  #viewer{position:fixed;inset:0;display:none;flex-direction:column;background:var(--cream);z-index:10}
+  #viewer.show{display:flex}
+  .vbar{height:46px;flex:0 0 46px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:2px solid var(--line);background:var(--paper)}
+  .vbar button{height:32px;padding:0 12px;border-radius:6px;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--ink)}
+  .vbar .home{background:var(--mint)}
+  .vbar button:hover{background:var(--butter)}
+  .vbar .vname{flex:1;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:4px}
+  .vbar .vsave{font-size:13px;color:var(--ink-soft);white-space:nowrap}
+  .vbar .vinfo{width:32px;padding:4px;justify-content:center;border-radius:50%}.vbar .vinfo svg{width:24px;height:24px}
+  #frame{flex:1;width:100%;border:0;background:#fff}
+
+  /* ---------- 설명 팝업 ---------- */
+  #pop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(47,59,51,.28);z-index:20}
+  #pop.show{display:flex}
+  .card{width:min(420px,90vw);background:var(--paper);border-radius:12px;overflow:hidden;border:2px solid var(--ink)}
+  .card .head{display:flex;align-items:center;gap:14px;padding:18px 20px}
+  .card .head .ic{width:64px;height:64px;border-radius:22%;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:36px;flex:0 0 64px}
+  .card .head h2{font-size:19px;line-height:1.3;word-break:keep-all}
+  .card .head .fd{font-size:13px;color:var(--ink-soft);margin-top:3px}
+  .card .body{padding:4px 20px 14px;font-size:16px;line-height:1.6;white-space:pre-wrap;word-break:keep-all}
+  .card .body.none{color:var(--ink-soft)}
+  .card .pstat{margin:0 20px 18px;padding:10px 12px;border-radius:8px;background:var(--cream);font-size:14px;font-weight:600}
+  .card .foot{display:flex;gap:8px;padding:12px 20px;border-top:2px solid var(--line);background:var(--cream)}
+  .card .foot button{flex:1;height:42px;border-radius:7px;font-weight:700;font-size:15px}
+  .card .foot .go{background:var(--mint)}
+  .card .foot .cl{background:var(--paper);border:1.5px solid var(--line)}
+
+  .toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;display:none;z-index:60;white-space:nowrap}
+
+  @media (max-width:700px){
+    :root{--tile:140px}
+    .top{padding:16px 18px 0}
+    .clock{display:none}
+    .me .out{padding:5px 8px}
+    .row{padding:12px 18px 18px;gap:14px}
+    .shelf-label{padding:0 18px 6px}
+    .art .emoji{font-size:58px}.art .letter{font-size:52px}
+    .info{width:30px;height:30px;top:7px;right:7px}
+    .tile .name{font-size:15px}
+    .dock{gap:14px}
+    .folder .dot{width:56px;height:56px;font-size:24px}
+    .bottom .keys{display:none}
+    .empty{margin:0 18px;padding:24px}
+    .vbar .vsave{display:none}
+  }
+  @media (min-width:1400px){ :root{--tile:240px} }
+</style>
+</head>
+<body>
+<div id="boot">
+  <svg viewBox="0 0 64 64" aria-hidden="true">
+    <rect x="3" y="3" width="58" height="58" rx="14" fill="#2F3B33"/>
+    <rect class="d" x="13" y="15" width="38" height="9" rx="2" fill="#A6DCB8"/>
+    <rect class="d" x="13" y="27.5" width="38" height="9" rx="2" fill="#F6E3A3"/>
+    <rect class="d" x="13" y="40" width="38" height="9" rx="2" fill="#F3BEBE"/>
+  </svg>
+  <div class="logo">CLASS<span>DRAWER</span></div>
+</div>
+
+<!-- 로그인 -->
+<div id="login">
+  <div class="lbox">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="3" y="3" width="58" height="58" rx="14" fill="#2F3B33"/>
+        <rect x="13" y="15" width="38" height="9" rx="2" fill="#A6DCB8"/>
+        <rect x="13" y="27.5" width="38" height="9" rx="2" fill="#F6E3A3"/>
+        <rect x="13" y="40" width="38" height="9" rx="2" fill="#F3BEBE"/>
+        <rect x="27" y="18" width="10" height="3" rx="1.5" fill="#2F3B33"/>
+        <rect x="27" y="30.5" width="10" height="3" rx="1.5" fill="#2F3B33"/>
+        <rect x="27" y="43" width="10" height="3" rx="1.5" fill="#2F3B33"/>
+      </svg>
+      <div class="logo">CLASS<span>DRAWER</span></div>
+    </div>
+    <form class="lcard" id="lform" autocomplete="off">
+      <h2>내 서랍 열기</h2>
+      <div class="field">
+        <label for="lCode">학급 코드</label>
+        <input id="lCode" autocapitalize="off" spellcheck="false" maxlength="12" placeholder="선생님이 알려준 코드">
+      </div>
+      <div class="two">
+        <div class="field">
+          <label for="lNum">번호</label>
+          <input id="lNum" inputmode="numeric" maxlength="2" placeholder="5">
+        </div>
+        <div class="field">
+          <label for="lPin">PIN (숫자 4개)</label>
+          <input id="lPin" class="pin" type="password" inputmode="numeric" maxlength="4" placeholder="····">
+        </div>
+      </div>
+      <div class="lerr" id="lErr"></div>
+      <button class="lgo" id="lGo" type="submit">들어가기</button>
+    </form>
+    <div class="demo" id="demoNote" style="display:none">
+      <b>체험 모드</b> — 아직 Firebase와 연결되지 않아서 이 브라우저에만 저장돼요.<br>
+      학급 코드 <b>demo</b> · 번호 <b>1~3</b> · PIN <b>1234</b>
+    </div>
+    <div class="lfoot">번호나 PIN을 잊어버렸으면 선생님께 물어보세요.<br><a href="teacher.html">선생님 화면</a></div>
+  </div>
+</div>
+
+<div id="home" class="hide">
+  <header class="top">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="3" y="3" width="58" height="58" rx="14" fill="#2F3B33"/>
+        <rect x="13" y="15" width="38" height="9" rx="2" fill="#A6DCB8"/>
+        <rect x="13" y="27.5" width="38" height="9" rx="2" fill="#F6E3A3"/>
+        <rect x="13" y="40" width="38" height="9" rx="2" fill="#F3BEBE"/>
+        <rect x="27" y="18" width="10" height="3" rx="1.5" fill="#2F3B33"/>
+        <rect x="27" y="30.5" width="10" height="3" rx="1.5" fill="#2F3B33"/>
+        <rect x="27" y="43" width="10" height="3" rx="1.5" fill="#2F3B33"/>
+      </svg>
+      <div class="word">
+        <div class="logo">CLASS<span>DRAWER</span></div>
+        <h1 id="title">교실 서랍</h1>
+      </div>
+    </div>
+    <div class="right">
+      <div class="me" id="me">
+        <div class="av" id="meAv"></div>
+        <div class="nm" id="meNm"></div>
+        <button class="out" id="logout">나가기</button>
+      </div>
+      <div class="clock"><b id="time">--:--</b><small id="date"></small></div>
+    </div>
+  </header>
+
+  <section class="shelf">
+    <div class="shelf-label" id="shelfLabel"></div>
+    <div class="row" id="row"></div>
+  </section>
+
+  <nav class="dock" id="dock"></nav>
+
+  <footer class="bottom">
+    <div class="keys"><kbd>←</kbd><kbd>→</kbd> 앱 선택 · <kbd>↑</kbd><kbd>↓</kbd> 폴더 · <kbd>Enter</kbd> 실행 · <kbd>I</kbd> 설명 · <kbd>Esc</kbd> 홈</div>
+    <div class="acts">
+      <button id="install" style="display:none">📲 앱으로 설치</button>
+      <button id="reload">⟳ 새로고침</button>
+    </div>
+  </footer>
+</div>
+
+<div id="viewer">
+  <div class="vbar">
+    <button class="home" id="vHome">⌂ 홈</button>
+    <div class="vname" id="vName"></div>
+    <div class="vsave" id="vSave"></div>
+    <button id="vInfo" class="vinfo" title="앱 설명"><svg viewBox="0 0 24 24" fill="none" stroke="#7E8781" stroke-width="3" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><line x1="12" y1="7.6" x2="12" y2="12.4"/><line x1="12" y1="16.4" x2="12" y2="16.5" stroke-width="3.6"/></svg></button>
+    <button id="vReload" title="다시 시작">⟳</button>
+    <button id="vFull" title="전체화면">⛶ 전체화면</button>
+  </div>
+  <iframe id="frame" allow="fullscreen; autoplay; clipboard-read; clipboard-write; microphone; camera" allowfullscreen></iframe>
+</div>
+
+<div id="pop">
+  <div class="card" role="dialog" aria-modal="true">
+    <div class="head">
+      <div class="ic" id="pIc"></div>
+      <div><h2 id="pName"></h2><div class="fd" id="pFolder"></div></div>
+    </div>
+    <div class="body" id="pDesc"></div>
+    <div class="pstat" id="pStat"></div>
+    <div class="foot">
+      <button class="cl" id="pClose">닫기</button>
+      <button class="go" id="pGo">▶ 실행</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module">
+/* =========================================================
+   교실 서랍 (학생용)
+   - 학급 코드 + 번호 + PIN으로 로그인
+   - 모두 같은 앱 목록, 앱마다 "내" 진행도·완료·이어하기 표시
+   - 앱(iframe) ↔ 서랍: postMessage (apps/classdrawer.js 참고)
+   ========================================================= */
+import * as B from './js/backend.js';
+import { loadAppList, hashColor, esc, appURL, iconHTML } from './js/apps.js';
+
+const S = {
+  settings:{}, apps:[], folders:[], repo:null,
+  folder:'전체', sel:0, focus:'tiles', dockSel:0, current:null,
+  me:null, preview:false, progress:{}
+};
+const $ = id => document.getElementById(id);
+
+/* ---------- 시계 ---------- */
+function tick(){
+  const n=new Date(), w='일월화수목금토'[n.getDay()];
+  $('time').textContent = String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');
+  $('date').textContent = `${n.getMonth()+1}월 ${n.getDate()}일 (${w})`;
+}
+tick(); setInterval(tick,10000);
+
+/* ---------- 부팅 화면 ---------- */
+let bootDone;
+const bootMin = new Promise(r=>{
+  let seen=false;
+  try{ seen=sessionStorage.getItem('classdrawer-boot'); sessionStorage.setItem('classdrawer-boot','1'); }catch(e){}
+  setTimeout(r, (seen||location.hash) ? 0 : 1300);
+});
+function hideBoot(){
+  if(bootDone) return; bootDone=true;
+  bootMin.then(()=>{ const b=$('boot'); b.classList.add('out'); setTimeout(()=>b.remove(),450); });
+}
+
+/* ---------- 로그인 ---------- */
+const CLASS_KEY='classdrawer-class';
+function showLogin(msg){
+  S.me=null; S.progress={};
+  closeApp(true);
+  $('home').classList.add('hide');
+  $('login').classList.add('show');
+  $('lErr').textContent = msg||'';
+  $('lGo').disabled=false;
+  const c = localStorage.getItem(CLASS_KEY) || (B.mode==='demo'?'demo':'');
+  $('lCode').value = c; $('lNum').value=''; $('lPin').value='';
+  setTimeout(()=> (c?$('lNum'):$('lCode')).focus(), 50);
+}
+$('lNum').addEventListener('input',e=>{ e.target.value=e.target.value.replace(/\D/g,''); });
+$('lPin').addEventListener('input',e=>{ e.target.value=e.target.value.replace(/\D/g,''); });
+$('lCode').addEventListener('input',e=>{ e.target.value=e.target.value.toLowerCase().replace(/[^a-z0-9]/g,''); });
+$('lform').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const code=B.normCode($('lCode').value), num=$('lNum').value, pin=$('lPin').value;
+  if(!code) return fail('학급 코드를 넣어 주세요',$('lCode'));
+  if(!B.checkNum(num)) return fail('번호를 넣어 주세요',$('lNum'));
+  if(!B.checkPin(pin)) return fail('PIN은 숫자 4개예요',$('lPin'));
+  $('lGo').disabled=true; $('lErr').textContent='';
+  try{
+    await B.studentLogin(code,num,pin);
+    localStorage.setItem(CLASS_KEY,code);
+  }catch(err){ $('lGo').disabled=false; fail(B.errText(err),$('lPin')); $('lPin').value=''; }
+  function fail(m,el){ $('lErr').textContent=m; el.focus(); }
+});
+$('logout').onclick=async()=>{
+  if(S.preview){ location.href='teacher.html'; return; }
+  await flushAll();
+  await B.logout();
+};
+
+async function onSignedIn(u){
+  let p=null;
+  try{ p=await B.getMyProfile(); }catch(e){ console.error(e); }
+  if(p){ S.me=p; S.preview=false; }
+  else if(u.isTeacher){ S.me={num:'',nick:'선생님',className:''}; S.preview=true; }
+  else { await B.logout(); showLogin('학생 계정이 아니에요. 다시 들어와 주세요'); hideBoot(); return; }
+
+  // 위쪽 이름표
+  $('me').classList.toggle('preview',S.preview);
+  $('meAv').textContent = S.preview ? '👀' : S.me.num;
+  $('meNm').innerHTML = S.preview
+    ? `선생님 미리보기<small>진행 상황은 저장되지 않아요</small>`
+    : `${esc(S.me.nick || S.me.num+'번')}<small>${esc(S.me.className || S.me.classCode)}${S.me.nick?' · '+S.me.num+'번':''}</small>`;
+  $('logout').textContent = S.preview ? '선생님 화면' : '나가기';
+
+  S.progress={};
+  if(!S.preview){ try{ S.progress=await B.loadMyProgress(); }catch(e){ toast('진행 상황을 못 불러왔어요: '+B.errText(e)); } }
+  $('login').classList.remove('show');
+  $('home').classList.remove('hide');
+  await loadApps();
+  hideBoot();
+}
+
+/* ---------- 앱 목록 ---------- */
+async function loadApps(force){
+  const r = await loadAppList();
+  S.settings=r.settings; S.apps=r.apps; S.folders=r.folders; S.repo=r.repo;
+  $('title').textContent = S.settings.title || '교실 서랍';
+  document.title = S.settings.title || '교실 서랍';
+  renderDock(); renderRow();
+  if(r.note && force) toast(r.note);
+  openFromHash();
+}
+
+/* ---------- 진행 상황 ---------- */
+const prog = a => S.progress[a.id] || null;
+function progMeta(a){
+  const p=prog(a);
+  if(p && p.done) return '<b>✓ 완료</b>';
+  if(p && p.percent>0) return `<b>▶ 이어하기</b> · ${p.percent}%`;
+  if(p && p.state!=null) return '<b>▶ 이어하기</b>';
+  if(p && p.opens) return '열어 봤어요';
+  return esc(a.desc ? a.desc.split('\n')[0] : '새로 시작');
+}
+function ago(t){
+  if(!t) return '';
+  const m=Math.round((Date.now()-t)/60000);
+  if(m<1) return '방금'; if(m<60) return m+'분 전';
+  const h=Math.round(m/60); if(h<24) return h+'시간 전';
+  const d=new Date(t); return `${d.getMonth()+1}월 ${d.getDate()}일`;
+}
+
+/* ---------- 그리기 ---------- */
+function folderConf(f){ return (S.settings.folders||{})[f]||{}; }
+function recentApps(){
+  return S.apps.filter(a=>prog(a)&&prog(a).lastOpened).sort((a,b)=>prog(b).lastOpened-prog(a).lastOpened);
+}
+function visibleApps(){
+  if(S.folder==='전체') return S.apps;
+  if(S.folder==='최근') return recentApps();
+  return S.apps.filter(a=>a.folder===S.folder);
+}
+function dockItems(){
+  return [
+    {key:'전체',icon:'▦',color:'#FFFFFF',count:S.apps.length},
+    {key:'최근',icon:'🕘',color:'#FFFFFF',count:null},
+    ...S.folders.map(f=>({key:f,icon:folderConf(f).icon||'📁',color:folderConf(f).color||hashColor('f'+f),count:S.apps.filter(a=>a.folder===f).length}))
+  ];
+}
+function renderDock(){
+  $('dock').innerHTML='';
+  dockItems().forEach((it,i)=>{
+    const b=document.createElement('button');
+    b.className='folder'+(it.key===S.folder?' on':'')+(S.focus==='dock'&&i===S.dockSel?' kf':'');
+    b.innerHTML=`<div class="dot" style="background:${it.color}">${it.icon}</div><span>${esc(it.key)}</span>${it.count!==null?`<div class="count">${it.count}개</div>`:''}`;
+    b.onclick=()=>{ setFolder(it.key); S.dockSel=i; };
+    $('dock').appendChild(b);
+  });
+}
+function setFolder(f){ S.folder=f; S.sel=0; renderDock(); renderRow(); }
+const INFO_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="#7E8781" stroke-width="3" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><line x1="12" y1="7.6" x2="12" y2="12.4"/><line x1="12" y1="16.4" x2="12" y2="16.5" stroke-width="3.6"/></svg>';
+function renderRow(){
+  const list=visibleApps(), row=$('row');
+  const doneN=list.filter(a=>prog(a)&&prog(a).done).length;
+  $('shelfLabel').innerHTML = `<b>${esc(S.folder)}</b> · ${list.length}개` + (list.length&&!S.preview ? ` · 완료 ${doneN}` : '');
+  row.innerHTML='';
+  if(!list.length){
+    row.innerHTML = S.folder==='최근'
+      ? `<div class="empty">아직 열어 본 앱이 없어요. 앱을 하나 열면 여기에 최근 순서로 쌓여요.</div>`
+      : `<div class="empty"><b>${esc(S.folder)}</b>에 아직 앱이 없어요.<br>선생님이 앱을 넣어 주면 여기에 나타나요.</div>`;
+    return;
+  }
+  S.sel=Math.min(S.sel,list.length-1);
+  list.forEach((a,i)=>{
+    const p=prog(a), t=document.createElement('div');
+    t.className='tile'+(i===S.sel&&S.focus==='tiles'?' sel':'')+(p&&p.done?' done':'');
+    const bar = p && !p.done && p.percent>0 ? `<div class="prog"><i style="width:${p.percent}%"></i></div>` : '';
+    const badge = p && p.done ? `<div class="badge">✓</div>` : '';
+    t.innerHTML=`
+      <div class="art" style="background:${a.color}">
+        ${iconHTML(a)}${badge}${bar}
+        <button class="info" title="앱 설명">${INFO_SVG}</button>
+      </div>
+      <div class="name">${esc(a.name)}</div>
+      <div class="meta">${S.folder==='최근'&&p ? `${progMeta(a)} · ${ago(p.lastOpened)}` : progMeta(a)}</div>`;
+    t.querySelector('.art').addEventListener('click',e=>{
+      if(e.target.closest('.info')){ e.stopPropagation(); showInfo(a); return; }
+      if(S.sel===i && S.focus==='tiles') openApp(a);
+      else { S.sel=i; S.focus='tiles'; renderRow(); renderDock(); }
+    });
+    t.querySelector('.art').addEventListener('dblclick',()=>openApp(a));
+    row.appendChild(t);
+  });
+  const s=row.children[S.sel]; if(s) s.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+
+/* ---------- 설명 팝업 ---------- */
+let popApp=null;
+function showInfo(a){
+  popApp=a;
+  $('pIc').style.background=a.color;
+  $('pIc').innerHTML=a.image?`<img src="${esc(a.image)}" alt="" style="width:100%;height:100%;object-fit:cover">`:iconHTML(a).replace('class="emoji"','').replace('class="letter"','style="font-weight:800;font-size:30px"');
+  $('pName').textContent=a.name;
+  $('pFolder').textContent=a.folder+' 폴더';
+  $('pDesc').textContent=a.desc||'아직 설명이 없어요.';
+  $('pDesc').classList.toggle('none',!a.desc);
+  const p=prog(a);
+  $('pStat').style.display = S.preview ? 'none' : '';
+  $('pStat').textContent = !p ? '아직 안 해 봤어요'
+    : p.done ? `✓ 완료했어요 · 마지막 ${ago(p.updatedAt||p.lastOpened)}`
+    : p.percent>0 ? `${p.percent}% 했어요 · 마지막 ${ago(p.updatedAt||p.lastOpened)}`
+    : `${p.opens||1}번 열어 봤어요 · 마지막 ${ago(p.lastOpened)}`;
+  $('pGo').style.display = S.current===a ? 'none' : '';
+  $('pGo').textContent = p && !p.done && (p.percent>0||p.state!=null) ? '▶ 이어하기' : '▶ 실행';
+  $('pop').classList.add('show');
+}
+function hideInfo(){ $('pop').classList.remove('show'); popApp=null; }
+$('pClose').onclick=hideInfo;
+$('pGo').onclick=()=>{ const a=popApp; hideInfo(); openApp(a); };
+$('pop').addEventListener('click',e=>{ if(e.target.id==='pop') hideInfo(); });
+
+/* ---------- 앱 실행 ---------- */
+function openApp(a,fromHash){
+  if(!a) return;
+  S.current=a;
+  $('vName').textContent=a.name;
+  $('vSave').textContent='';
+  $('frame').src=appURL(a);
+  $('viewer').classList.add('show');
+  // "열어 봄" 기록 (최근 목록·선생님 화면용)
+  if(!S.preview){
+    const p=S.progress[a.id]=S.progress[a.id]||{};
+    p.lastOpened=Date.now(); p.opens=(p.opens||0)+1;
+    B.saveMyProgress(a.id,{opened:true}).catch(e=>toast('기록 실패: '+B.errText(e)));
+  }
+  if(!fromHash) history.pushState({app:a.path},'','#app='+encodeURIComponent(a.path));
+  setTimeout(()=>$('frame').focus(),50);
+}
+function closeApp(fromPop){
+  if(!S.current) return;
+  flushAll();
+  S.current=null;
+  $('viewer').classList.remove('show');
+  $('frame').src='about:blank';
+  if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  if(!fromPop) history.pushState({},'',location.pathname+location.search);
+  renderRow();
+}
+function openFromHash(){
+  const m=location.hash.match(/^#app=(.+)$/);
+  if(m && S.me){ const p=decodeURIComponent(m[1]); const a=S.apps.find(x=>x.path===p); if(a){ if(S.current!==a) openApp(a,true); return; } }
+  if(S.current) closeApp(true);
+}
+window.addEventListener('popstate',openFromHash);
+
+$('vHome').onclick=()=>closeApp();
+$('vInfo').onclick=()=>S.current&&showInfo(S.current);
+$('vReload').onclick=()=>{ if(S.current){ flushAll(); $('frame').src=appURL(S.current); } };
+$('vFull').onclick=()=>{
+  if(document.fullscreenElement) document.exitFullscreen();
+  else $('viewer').requestFullscreen?.().catch(()=>toast('이 기기에서는 전체화면이 안 돼요'));
+};
+document.addEventListener('fullscreenchange',()=>{ $('vFull').textContent = document.fullscreenElement ? '⤢ 창 모드' : '⛶ 전체화면'; });
+$('reload').onclick=async()=>{
+  if(!S.preview){ try{ S.progress=await B.loadMyProgress(); }catch(e){} }
+  await loadApps(true); toast('새로 불러왔어요');
+};
+
+/* ---------- 앱 ↔ 서랍 대화 (postMessage) ---------- */
+const pending={}; let saveTimer=null, previewWarned=false;
+window.addEventListener('message',e=>{
+  if(!S.current || e.source!==$('frame').contentWindow || e.origin!==location.origin) return;
+  const d=e.data; if(!d || d.cd!==1) return;
+  const a=S.current;
+  if(d.type==='ready'){
+    const p=prog(a);
+    e.source.postMessage({cd:1,type:'hello',
+      progress: p ? {percent:p.percent??0, done:!!p.done, state:p.state??null} : null,
+      student: S.preview ? null : {num:S.me.num, nick:S.me.nick||''},
+      preview: S.preview}, location.origin);
+  }
+  if(d.type==='save') queueSave(a,d);
+});
+function queueSave(a,d){
+  const patch={};
+  if(typeof d.percent==='number' && isFinite(d.percent)) patch.percent=Math.max(0,Math.min(100,Math.round(d.percent)));
+  if(typeof d.done==='boolean') patch.done=d.done;
+  let stateObj;
+  if('state' in d){
+    let s=null;
+    try{ s = d.state==null ? null : JSON.stringify(d.state); }catch(e){ s=null; }
+    if(s && s.length>B.STATE_LIMIT){ toast('저장할 내용이 너무 커서 이어하기 정보는 빼고 저장했어요'); }
+    else { patch.state=s; stateObj=d.state??null; }
+  }
+  if(!Object.keys(patch).length) return;
+  // 화면에 바로 반영
+  const p=S.progress[a.id]=S.progress[a.id]||{};
+  const wasDone=!!p.done;
+  if('percent' in patch) p.percent=patch.percent;
+  if('done' in patch) p.done=patch.done;
+  if('state' in patch) p.state=stateObj;
+  if(patch.done && !wasDone) toast(`🎉 「${a.name}」 완료!`);
+  if(S.preview){ if(!previewWarned){ previewWarned=true; toast('선생님 미리보기라 저장하지 않아요'); } return; }
+  pending[a.id]=Object.assign(pending[a.id]||{},patch);
+  $('vSave').textContent='저장 중…';
+  clearTimeout(saveTimer); saveTimer=setTimeout(flushAll,1500);
+}
+async function flushAll(){
+  clearTimeout(saveTimer);
+  const ids=Object.keys(pending); if(!ids.length) return;
+  const jobs=ids.map(id=>{ const patch=pending[id]; delete pending[id];
+    return B.saveMyProgress(id,patch).catch(e=>{ pending[id]=Object.assign(patch,pending[id]||{}); throw e; }); });
+  try{ await Promise.all(jobs); $('vSave').textContent='✓ 저장됨'; }
+  catch(e){ $('vSave').textContent='⚠ 저장 실패'; toast('저장 실패: '+B.errText(e)); clearTimeout(saveTimer); saveTimer=setTimeout(flushAll,10000); }
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') flushAll(); });
+window.addEventListener('pagehide',()=>flushAll());
+
+/* ---------- 키보드 (전자칠판·프레젠터용) ---------- */
+document.addEventListener('keydown',e=>{
+  if(!S.me) return;
+  if($('pop').classList.contains('show')){
+    if(e.key==='Escape') hideInfo();
+    if(e.key==='Enter') $('pGo').click();
+    return;
+  }
+  if(S.current){ if(e.key==='Escape' && !document.fullscreenElement) closeApp(); return; }
+  const list=visibleApps(), items=dockItems();
+  if(S.focus==='tiles'){
+    if(e.key==='ArrowRight' && list.length){ S.sel=Math.min(S.sel+1,list.length-1); renderRow(); }
+    else if(e.key==='ArrowLeft' && list.length){ S.sel=Math.max(S.sel-1,0); renderRow(); }
+    else if(e.key==='ArrowDown'){ S.focus='dock'; S.dockSel=Math.max(0,items.findIndex(x=>x.key===S.folder)); renderRow(); renderDock(); }
+    else if(e.key==='Enter' && list[S.sel]) openApp(list[S.sel]);
+    else if((e.key==='i'||e.key==='I'||e.key==='ㅑ') && list[S.sel]) showInfo(list[S.sel]);
+    else return;
+  } else {
+    if(e.key==='ArrowRight'){ S.dockSel=Math.min(S.dockSel+1,items.length-1); setFolder(items[S.dockSel].key); }
+    else if(e.key==='ArrowLeft'){ S.dockSel=Math.max(S.dockSel-1,0); setFolder(items[S.dockSel].key); }
+    else if(e.key==='ArrowUp'||e.key==='Enter'){ S.focus='tiles'; renderDock(); renderRow(); }
+    else return;
+  }
+  e.preventDefault();
+});
+
+/* ---------- 기타 ---------- */
+let tt; function toast(m){ const t=$('toast'); t.textContent=m; t.style.display='block'; clearTimeout(tt); tt=setTimeout(()=>t.style.display='none',2800); }
+
+/* ---------- PWA: 앱으로 설치 ---------- */
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+let installEvt=null;
+if(location.protocol.startsWith('http') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); installEvt=e; if(!standalone) $('install').style.display=''; });
+window.addEventListener('appinstalled',()=>{ $('install').style.display='none'; toast('설치 완료! 홈 화면에서 교실 서랍을 찾아보세요'); });
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+if(isIOS && !standalone && location.protocol.startsWith('http')) $('install').style.display='';
+$('install').onclick=async()=>{
+  if(installEvt){ installEvt.prompt(); await installEvt.userChoice; installEvt=null; $('install').style.display='none'; }
+  else if(isIOS) toast('사파리 아래쪽 공유 버튼(□↑) → "홈 화면에 추가"를 눌러주세요');
+};
+
+/* ---------- 시작 ---------- */
+(async()=>{
+  try{ await B.init(); }
+  catch(e){ hideBoot(); showLogin('서버에 연결하지 못했어요. 인터넷을 확인하고 새로고침해 주세요'); return; }
+  if(B.mode==='demo') $('demoNote').style.display='';
+  B.onUser(u=>{
+    if(!u){ showLogin(); hideBoot(); return; }
+    onSignedIn(u);
+  });
+})();
+</script>
+</body>
+</html>
