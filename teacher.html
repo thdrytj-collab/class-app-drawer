@@ -86,6 +86,14 @@
   .addbox input{width:90px}
   .addbox .field{gap:4px}
 
+  .bulk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;margin-bottom:10px;border-radius:10px;background:var(--butter);font-size:14px}
+  .bulk.off{background:var(--paper);box-shadow:inset 0 0 0 1.5px var(--line);color:var(--soft)}
+  .bulk.off button:not(#bClear){opacity:.45;pointer-events:none}
+  .bulk.off #bClear{display:none}
+  .ck{display:flex;align-items:center;gap:10px;cursor:pointer}
+  .ck input{width:18px;height:18px;accent-color:#2F3B33;cursor:pointer;padding:0}
+  tr.on td{background:#FDF6DC}
+  tr.on td.stu{background:#FDF6DC}
   .addbox .sep{width:1.5px;align-self:stretch;background:var(--line);margin:0 6px}
   .addbox h3{font-size:14px;width:100%;margin-bottom:-4px}
   .danger{margin-top:28px;padding:16px;border-radius:12px;border:2px dashed #E3B6B6;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
@@ -195,6 +203,14 @@
         <div class="bar">
           <span class="hint">학급 코드 <b id="codeShow"></b> · 학생은 <b>학급 코드 + 번호 + PIN</b>으로 들어와요. 이름은 칸에 고쳐 쓰고 Enter.</span>
           <div class="row"><button class="btn" id="pinToggle">PIN 보기</button><button class="btn" id="print">🖨 로그인 카드 인쇄</button></div>
+        </div>
+        <div class="bulk" id="bulk">
+          <span>선택 <b id="selN">0</b>명</span>
+          <button class="btn sm" id="bPin">🔑 PIN 새로 정하기</button>
+          <button class="btn sm" id="bPrint">🖨 선택만 카드 인쇄</button>
+          <button class="btn sm red" id="bDel">🗑 선택 삭제</button>
+          <button class="btn sm" id="bClear">선택 해제</button>
+          <span class="muted" id="bMsg"></span>
         </div>
         <div class="tablewrap" id="stuTable"></div>
         <div class="danger">
@@ -365,12 +381,23 @@ function drawProg() {
 }
 
 /* ---------- 학생 관리 표 ---------- */
+/* 체크박스 선택 (Shift+클릭으로 범위 선택) */
+const SEL = new Set(); let lastCk = -1;
+function drawBulk() {
+  for (const uid of [...SEL]) if (!T.students.some(s => s.uid === uid)) SEL.delete(uid);
+  $('selN').textContent = SEL.size;
+  $('bulk').classList.toggle('off', !SEL.size);
+  const all = $('ckAll'); if (all) { all.checked = SEL.size && SEL.size === T.students.length; all.indeterminate = SEL.size > 0 && SEL.size < T.students.length; }
+  $('stuTable').querySelectorAll('tr[data-uid]').forEach(tr => { const on = SEL.has(tr.dataset.uid); tr.classList.toggle('on', on); tr.querySelector('.ck input').checked = on; });
+}
+const selected = () => T.students.filter(s => SEL.has(s.uid));
+
 function drawStu() {
-  if (!T.students.length) { $('stuTable').innerHTML = '<div class="empty">아직 학생이 없어요. 위에서 번호 범위를 정하고 <b>＋ 학생 계정 만들기</b>를 눌러 주세요.</div>'; return; }
-  $('stuTable').innerHTML = `<table><thead><tr><th class="stu">번호</th><th>이름</th><th>PIN</th><th>최근 접속</th><th></th></tr></thead><tbody>${
+  if (!T.students.length) { SEL.clear(); drawBulk(); $('stuTable').innerHTML = '<div class="empty">아직 학생이 없어요. 위에서 번호 범위를 정하고 <b>＋ 학생 계정 만들기</b>를 눌러 주세요.</div>'; return; }
+  $('stuTable').innerHTML = `<table><thead><tr><th class="stu"><label class="ck"><input type="checkbox" id="ckAll" title="모두 선택">번호</label></th><th>이름</th><th>PIN</th><th>최근 접속</th><th></th></tr></thead><tbody>${
     T.students.map(s => {
       const last = Math.max(0, ...Object.values(T.progress[s.uid] || {}).map(p => p.lastOpened || p.updatedAt || 0));
-      return `<tr data-uid="${s.uid}"><td class="stu">${s.num}번</td>
+      return `<tr data-uid="${s.uid}"><td class="stu"><label class="ck"><input type="checkbox">${s.num}번</label></td>
         <td><input class="nick" value="${esc(s.nick || '')}" maxlength="20" placeholder="(없음)"></td>
         <td class="pin">${T.showPin ? esc(s.pin || '?') : '••••'}</td>
         <td class="muted">${last ? when(last) : '-'}</td>
@@ -401,7 +428,49 @@ function drawStu() {
       catch (err) { toast('실패: ' + B.errText(err)); e.target.disabled = false; }
     };
   });
+  const rows = [...$('stuTable').querySelectorAll('tr[data-uid]')];
+  rows.forEach((tr, i) => tr.querySelector('.ck input').addEventListener('click', e => {
+    const on = e.target.checked;
+    const [a, b] = e.shiftKey && lastCk >= 0 ? [Math.min(lastCk, i), Math.max(lastCk, i)] : [i, i];
+    for (let k = a; k <= b; k++) on ? SEL.add(rows[k].dataset.uid) : SEL.delete(rows[k].dataset.uid);
+    lastCk = i; drawBulk();
+  }));
+  $('ckAll').onclick = e => { if (e.target.checked) T.students.forEach(s => SEL.add(s.uid)); else SEL.clear(); drawBulk(); };
+  drawBulk();
 }
+
+/* ---------- 선택한 학생 한꺼번에 ---------- */
+let bulkBusy = false;
+async function runBulk(list, label, fn) {
+  bulkBusy = true; $('bulk').querySelectorAll('button').forEach(b => b.disabled = true);
+  let ok = 0; const fails = [];
+  for (const s of list) {
+    $('bMsg').textContent = `${label} 중… ${ok + fails.length + 1}/${list.length} (${s.num}번)`;
+    try { await fn(s); ok++; }
+    catch (e) { fails.push(`${s.num}번: ${B.errText(e)}`); if (/too-many|network/.test(e.code || '')) break; }
+  }
+  bulkBusy = false; $('bulk').querySelectorAll('button').forEach(b => b.disabled = false);
+  $('bMsg').textContent = `${label}: ${ok}명 완료` + (fails.length ? `, 실패 ${fails.length}명` : '');
+  if (fails.length) alert(`${label}하지 못한 학생\n\n` + fails.join('\n'));
+  return ok;
+}
+$('bClear').onclick = () => { SEL.clear(); drawBulk(); $('bMsg').textContent = ''; };
+$('bPin').onclick = async () => {
+  const list = selected(); if (!list.length || bulkBusy) return;
+  if (!confirm(`${list.length}명(${list.map(s => s.num).join(', ')}번)의 PIN을 새로 정할까요?\n새 PIN은 자동으로 정해지고, 예전 PIN으로는 로그인할 수 없어요.`)) return;
+  await runBulk(list, 'PIN 바꾸기', async s => { const np = B.randomPin(); await B.resetPin(s.uid, np); s.pin = np; });
+  T.showPin = true; $('pinToggle').textContent = 'PIN 숨기기';
+  drawStu();
+  toast('새 PIN이 표에 보여요. "선택만 카드 인쇄"로 나눠 줄 수 있어요');
+};
+$('bPrint').onclick = () => { const list = selected(); if (list.length) printCards(list); };
+$('bDel').onclick = async () => {
+  const list = selected(); if (!list.length || bulkBusy) return;
+  const names = list.map(s => s.num + '번' + (s.nick ? ' ' + s.nick : '')).join(', ');
+  if (!confirm(`${list.length}명의 계정과 진행 상황을 모두 지울까요?\n\n${names}\n\n지우면 되돌릴 수 없어요.`)) return;
+  await runBulk(list, '삭제', s => B.removeStudent(s.uid));
+  await loadClass();
+};
 $('pinToggle').onclick = () => { T.showPin = !T.showPin; $('pinToggle').textContent = T.showPin ? 'PIN 숨기기' : 'PIN 보기'; drawStu(); };
 
 $('addGo').onclick = async () => {
@@ -567,11 +636,11 @@ $('fDel').addEventListener('submit', async e => {
 });
 
 /* ---------- 로그인 카드 인쇄 ---------- */
-$('print').onclick = () => {
-  if (!T.students.length) return toast('학생이 없어요');
+$('print').onclick = () => { if (!T.students.length) return toast('학생이 없어요'); printCards(T.students); };
+function printCards(list) {
   const url = location.href.replace(/teacher\.html.*$/, '');
   const cname = (T.classes.find(c => c.code === T.code) || {}).name || '';
-  $('cards').innerHTML = T.students.map(s => `<div class="lc"><div class="t">📚 ${esc(cname)} 교실 서랍</div>
+  $('cards').innerHTML = list.map(s => `<div class="lc"><div class="t">📚 ${esc(cname)} 교실 서랍</div>
     학급 코드 <b>${esc(T.code)}</b><br>번호 <b>${s.num}</b> &nbsp; PIN <b>${esc(s.pin || '????')}</b><br>
     ${s.nick ? esc(s.nick) + '<br>' : ''}<div class="u">${esc(url)}</div></div>`).join('');
   window.print();
