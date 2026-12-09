@@ -58,6 +58,7 @@ export const studentLogin = (code, num, pin) => impl.studentLogin(normCode(code)
 export const teacherLogin = (email, pw) => impl.teacherLogin(email.trim(), pw);
 export const teacherSignup = (email, pw) => impl.teacherSignup(email.trim(), pw);
 export const logout = () => impl.logout();
+export const sendTeacherReset = email => impl.sendReset(email.trim());   // 선생님 비밀번호 재설정 메일
 export const getMyProfile = () => impl.getMyProfile();             // {uid, classCode, num, nick, className} | null
 export const loadMyProgress = () => impl.loadProgress(null);       // {앱id: {...}}
 export const saveMyProgress = (appId, patch) => impl.saveProgress(appId, patch);
@@ -127,6 +128,11 @@ async function firebaseImpl() {
     },
     teacherLogin: (email, pw) => A.signInWithEmailAndPassword(auth, email, pw),
     teacherSignup: (email, pw) => A.createUserWithEmailAndPassword(auth, email, pw),
+    async sendReset(email) {
+      if (/@students\.example\.com$/i.test(email)) throw new Error('학생 계정은 선생님 화면에서 PIN을 바꿔 주세요');
+      auth.languageCode = 'ko';
+      await A.sendPasswordResetEmail(auth, email);
+    },
     logout: () => A.signOut(auth),
     async getMyProfile() {
       const u = auth.currentUser; if (!u) return null;
@@ -275,6 +281,7 @@ function demoImpl() {
       db.accounts[email] = { uid: 't-' + Date.now(), pw }; save(db); signIn(email, pw);
     },
     async logout() { localStorage.removeItem(KS); emit(); },
+    async sendReset(email) { await wait(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { const e = new Error('invalid-email'); e.code = 'auth/invalid-email'; throw e; } },
     async getMyProfile() {
       const db = load(), s = db.students[cur()];
       if (!s) return null;

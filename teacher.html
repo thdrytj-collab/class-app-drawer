@@ -38,6 +38,10 @@
   .field label{font-size:13px;font-weight:700;color:var(--soft)}
   input,select{padding:9px 12px;border-radius:8px;border:2px solid var(--line);background:var(--cream);outline:none;font-size:15px}
   input:focus,select:focus{border-color:var(--ink);background:#fff}
+  .link{color:var(--soft);text-decoration:underline;font-size:14px;padding:0}
+  .link:hover{color:var(--ink)}
+  .ok{color:#3d7a52;font-size:14px;font-weight:600;line-height:1.6}
+  .ok:empty{display:none}
   .err{color:#B5545C;font-size:14px;font-weight:600;min-height:18px}
   .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .demo{background:var(--butter);border-radius:10px;padding:10px 14px;font-size:14px;line-height:1.6;margin-bottom:16px}
@@ -144,7 +148,8 @@
     <div class="field"><label for="aPw">비밀번호</label><input id="aPw" type="password" autocomplete="current-password" required minlength="6"></div>
     <div class="err" id="aErr"></div>
     <div class="row"><button class="btn main" id="aLogin" type="submit">로그인</button><button class="btn" id="aSignup" type="button">처음이에요 · 계정 만들기</button></div>
-    <p>학생 화면은 <a href="index.html">여기</a>예요.</p>
+    <p><button class="link" id="aForgot" type="button">비밀번호를 잊었어요</button> · 학생 화면은 <a href="index.html">여기</a>예요.</p>
+    <p class="ok" id="aOk"></p>
   </form>
 
   <!-- 선생님 등록 -->
@@ -257,6 +262,17 @@ $('aSignup').onclick = async () => {
   if (!$('aEmail').value || $('aPw').value.length < 6) { $('aErr').textContent='이메일과 비밀번호(6글자 이상)를 넣고 눌러 주세요'; return; }
   try { await B.teacherSignup($('aEmail').value, $('aPw').value); }
   catch (err) { $('aErr').textContent = B.errText(err); }
+};
+$('aForgot').onclick = async () => {
+  $('aErr').textContent = ''; $('aOk').textContent = '';
+  const email = $('aEmail').value.trim();
+  if (!email) { $('aErr').textContent = '위 이메일 칸에 가입한 이메일을 넣고 다시 눌러 주세요'; $('aEmail').focus(); return; }
+  $('aForgot').disabled = true;
+  try {
+    await B.sendTeacherReset(email);
+    $('aOk').innerHTML = `<b>${esc(email)}</b>로 비밀번호 재설정 메일을 보냈어요.<br>메일의 링크에서 새 비밀번호를 정한 뒤 여기서 로그인하세요.<br>몇 분 지나도 안 오면 스팸함을 확인해 주세요.`;
+  } catch (err) { $('aErr').textContent = B.errText(err); }
+  $('aForgot').disabled = false;
 };
 $('out').onclick = $('rOut').onclick = () => B.logout();
 $('rGo').onclick = async () => {
