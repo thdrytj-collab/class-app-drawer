@@ -169,6 +169,10 @@
   .card .foot .go{background:var(--mint)}
   .card .foot .cl{background:var(--paper);border:1.5px solid var(--line)}
 
+  #pinPop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(47,59,51,.28);z-index:25}
+  #pinPop.show{display:flex}
+  #pinPop .pbody{padding:4px 20px 8px;display:flex;flex-direction:column;gap:12px}
+  #pinPop .field input{font-size:22px;padding:8px 12px}
   .toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;display:none;z-index:60;white-space:nowrap}
 
   @media (max-width:700px){
@@ -264,6 +268,7 @@
       <div class="me" id="me">
         <div class="av" id="meAv"></div>
         <div class="nm" id="meNm"></div>
+        <button class="out" id="pinBtn" title="내 PIN 바꾸기">🔑 PIN</button>
         <button class="out" id="logout">나가기</button>
       </div>
       <div class="clock"><b id="time">--:--</b><small id="date"></small></div>
@@ -311,6 +316,23 @@
       <button class="go" id="pGo">▶ 실행</button>
     </div>
   </div>
+</div>
+
+<!-- 내 PIN 바꾸기 -->
+<div id="pinPop">
+  <form class="card" id="pinForm" autocomplete="off">
+    <div class="head"><div class="ic" style="background:var(--butter)">🔑</div><div><h2>내 PIN 바꾸기</h2><div class="fd">새 PIN은 꼭 기억해 두세요</div></div></div>
+    <div class="pbody">
+      <div class="field"><label for="pOld">지금 PIN</label><input id="pOld" class="pin" type="password" inputmode="numeric" maxlength="4" placeholder="····"></div>
+      <div class="field"><label for="pNew">새 PIN (숫자 4개)</label><input id="pNew" class="pin" type="password" inputmode="numeric" maxlength="4" placeholder="····"></div>
+      <div class="field"><label for="pNew2">새 PIN 한 번 더</label><input id="pNew2" class="pin" type="password" inputmode="numeric" maxlength="4" placeholder="····"></div>
+      <div class="lerr" id="pErr"></div>
+    </div>
+    <div class="foot">
+      <button class="cl" type="button" id="pCancel">닫기</button>
+      <button class="go" type="submit" id="pSave">바꾸기</button>
+    </div>
+  </form>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -381,6 +403,33 @@ $('lform').addEventListener('submit',async e=>{
   }catch(err){ $('lGo').disabled=false; fail(B.errText(err),$('lPin')); $('lPin').value=''; }
   function fail(m,el){ $('lErr').textContent=m; el.focus(); }
 });
+/* ---------- 내 PIN 바꾸기 ---------- */
+['pOld','pNew','pNew2'].forEach(id=>$(id).addEventListener('input',e=>{ e.target.value=e.target.value.replace(/\D/g,''); }));
+$('pinBtn').onclick=()=>{
+  ['pOld','pNew','pNew2'].forEach(id=>$(id).value='');
+  $('pErr').textContent=''; $('pSave').disabled=false;
+  $('pinPop').classList.add('show'); setTimeout(()=>$('pOld').focus(),50);
+};
+const hidePin=()=>$('pinPop').classList.remove('show');
+$('pCancel').onclick=hidePin;
+$('pinPop').addEventListener('click',e=>{ if(e.target.id==='pinPop') hidePin(); });
+$('pinForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const o=$('pOld').value, n=$('pNew').value, n2=$('pNew2').value;
+  const fail=(m,el)=>{ $('pErr').textContent=m; if(el){ el.value=''; el.focus(); } };
+  if(!B.checkPin(o)) return fail('지금 PIN 4자리를 넣어 주세요',$('pOld'));
+  if(!B.checkPin(n)) return fail('새 PIN은 숫자 4개예요',$('pNew'));
+  if(n!==n2) return fail('새 PIN이 서로 달라요. 다시 넣어 주세요',$('pNew2'));
+  $('pSave').disabled=true; $('pErr').textContent='';
+  try{ await B.changeMyPin(o,n); hidePin(); toast('PIN을 바꿨어요. 다음부터 새 PIN으로 들어와요'); }
+  catch(err){
+    $('pSave').disabled=false;
+    const m=B.errText(err);
+    fail(/번호나 PIN/.test(m) ? '지금 PIN이 맞지 않아요' : m, /번호나 PIN/.test(m) ? $('pOld') : null);
+  }
+});
+document.addEventListener('keydown',e=>{ if(e.key==='Escape' && $('pinPop').classList.contains('show')) hidePin(); },true);
+
 $('logout').onclick=async()=>{
   if(S.preview){ location.href='teacher.html'; return; }
   await flushAll();
@@ -401,6 +450,7 @@ async function onSignedIn(u){
     ? `선생님 미리보기<small>진행 상황은 저장되지 않아요</small>`
     : `${esc(S.me.nick || S.me.num+'번')}<small>${esc(S.me.className || S.me.classCode)}${S.me.nick?' · '+S.me.num+'번':''}</small>`;
   $('logout').textContent = S.preview ? '선생님 화면' : '나가기';
+  $('pinBtn').style.display = S.preview ? 'none' : '';
 
   S.progress={};
   if(!S.preview){ try{ S.progress=await B.loadMyProgress(); }catch(e){ toast('진행 상황을 못 불러왔어요: '+B.errText(e)); } }
@@ -631,7 +681,7 @@ window.addEventListener('pagehide',()=>flushAll());
 
 /* ---------- 키보드 (전자칠판·프레젠터용) ---------- */
 document.addEventListener('keydown',e=>{
-  if(!S.me) return;
+  if(!S.me || $('pinPop').classList.contains('show')) return;
   if($('pop').classList.contains('show')){
     if(e.key==='Escape') hideInfo();
     if(e.key==='Enter') $('pGo').click();

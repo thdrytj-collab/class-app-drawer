@@ -37,9 +37,14 @@ service cloud.firestore {
       allow write: if isTeacher();
     }
 
-    // PIN: 선생님만 (PIN 바꾸기·카드 인쇄용)
+    // PIN: 선생님만 읽기 (PIN 바꾸기·카드 인쇄용)
+    // 학생은 자기 PIN 숫자만 바꿀 수 있음 (학급·번호는 못 건드림)
     match /pins/{uid} {
       allow read, write: if isTeacher();
+      allow update: if me(uid) && isStudent()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pin'])
+        && request.resource.data.pin is string
+        && request.resource.data.pin.matches('^[0-9]{4}$');
     }
 
     // 진행 상황: 학생 본인만 쓰기, 본인과 선생님만 읽기, 선생님은 지우기 가능

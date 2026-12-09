@@ -58,6 +58,12 @@ export const studentLogin = (code, num, pin) => impl.studentLogin(normCode(code)
 export const teacherLogin = (email, pw) => impl.teacherLogin(email.trim(), pw);
 export const teacherSignup = (email, pw) => impl.teacherSignup(email.trim(), pw);
 export const logout = () => impl.logout();
+export async function changeMyPin(oldPin, newPin) {     // 학생이 자기 PIN 바꾸기
+  oldPin = String(oldPin); newPin = String(newPin);
+  if (!checkPin(newPin)) throw new Error('새 PIN은 숫자 4자리예요');
+  if (oldPin === newPin) throw new Error('지금 PIN과 다른 숫자로 정해 주세요');
+  return impl.changeMyPin(oldPin, newPin);
+}
 export const sendTeacherReset = email => impl.sendReset(email.trim());   // 선생님 비밀번호 재설정 메일
 export const getMyProfile = () => impl.getMyProfile();             // {uid, classCode, num, nick, className} | null
 export const loadMyProgress = () => impl.loadProgress(null);       // {앱id: {...}}
@@ -125,6 +131,16 @@ async function firebaseImpl() {
     },
     async studentLogin(code, num, pin) {
       await A.signInWithEmailAndPassword(auth, studentEmail(code, num), studentPass(code, pin));
+    },
+    async changeMyPin(oldPin, newPin) {
+      const u = auth.currentUser; if (!u) throw new Error('로그인이 필요해요');
+      const s = (await F.getDoc(d('students', u.uid))).data();
+      // 지금 PIN 확인 (틀리면 여기서 멈춤)
+      await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(studentEmail(s.classCode, s.num), studentPass(s.classCode, oldPin)));
+      // 선생님 화면용 PIN 기록을 먼저 바꾸고, 비밀번호 바꾸기가 실패하면 되돌림
+      await F.updateDoc(d('pins', u.uid), { pin: newPin });
+      try { await A.updatePassword(u, studentPass(s.classCode, newPin)); }
+      catch (e) { await F.updateDoc(d('pins', u.uid), { pin: oldPin }).catch(() => {}); throw e; }
     },
     teacherLogin: (email, pw) => A.signInWithEmailAndPassword(auth, email, pw),
     teacherSignup: (email, pw) => A.createUserWithEmailAndPassword(auth, email, pw),
@@ -281,6 +297,12 @@ function demoImpl() {
       db.accounts[email] = { uid: 't-' + Date.now(), pw }; save(db); signIn(email, pw);
     },
     async logout() { localStorage.removeItem(KS); emit(); },
+    async changeMyPin(oldPin, newPin) {
+      await wait(); const db = load(), uid = cur(), s = db.students[uid];
+      const acc = db.accounts[studentEmail(s.classCode, s.num)];
+      if (acc.pw !== studentPass(s.classCode, oldPin)) { const e = new Error('invalid-credential'); e.code = 'auth/invalid-credential'; throw e; }
+      acc.pw = studentPass(s.classCode, newPin); db.pins[uid].pin = newPin; save(db);
+    },
     async sendReset(email) { await wait(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { const e = new Error('invalid-email'); e.code = 'auth/invalid-email'; throw e; } },
     async getMyProfile() {
       const db = load(), s = db.students[cur()];
