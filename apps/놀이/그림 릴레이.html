@@ -1,0 +1,437 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>그림 릴레이</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gaegu:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a party game for friends around one phone or tablet
+   IDEA a spiral sketchbook passed around the table
+   PICTURE the live sketchbook page itself; on setup a 3-page drift strip (sun -> "계란 프라이?" -> egg)
+   COLOUR sunny yellow ground, white paper, navy ink, coral accent, teal support
+   TYPE Jua display + Gowun Dodum text
+   LAYOUT one-screen app: top bar, the page (canvas/card) fills the middle, controls at the bottom */
+:root{color-scheme:light;--bg:#fdf0c9;--paper:#fffdf8;--ink:#3f3d5e;--soft:#7d7b98;--coral:#ffb3ba;--coralInk:#d9606e;--teal:#bfe8dc;--tealInk:#3f8f7d;--lav:#d9ccf5;--line:#ece3d2}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg) url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='%231d1f4a' stroke-opacity='.13' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='M30 20l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z'/><path d='M160 40c-6-8-18-2-12 8l12 12 12-12c6-10-6-16-12-8z'/><path d='M90 120c10-10 20 10 30 0s20 10 30 0'/><circle cx='40' cy='160' r='9'/><path d='M190 150l8 8m0-8l-8 8'/><path d='M110 190l3 6 6 1-4 4 1 6-6-3-6 3 1-6-4-4 6-1z'/><path d='M70 70c4 0 4 6 8 6s4-6 8-6 4 6 8 6'/></svg>");color:var(--ink);font:16px/1.5 "Gowun Dodum",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.disp,button{font-family:"Jua","Gowun Dodum",sans-serif;font-weight:400}
+#app{height:100%;display:flex;flex-direction:column;padding:max(10px,env(safe-area-inset-top,0px)) max(4vw,16px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(4vw,16px,env(safe-area-inset-left,0px));max-width:1000px;margin:0 auto}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-block:4px 10px}
+.top .who{font-family:Jua;font-size:clamp(20px,4.5vw,28px);line-height:1.1}
+.top .meta{margin-left:auto;font-size:14px;color:var(--ink);opacity:.75}
+.timer{font-family:Jua;font-size:22px;background:var(--lav);color:var(--ink);border:2px solid var(--ink);border-radius:999px;padding:2px 14px;font-variant-numeric:tabular-nums}
+.timer.low{background:var(--coral)}
+.book{flex:1;display:flex;flex-direction:column;background:var(--paper);border-radius:18px;box-shadow:0 3px 0 rgba(63,61,94,.25);position:relative;overflow:hidden;min-height:0}
+.book::before{content:"";position:absolute;left:0;right:0;top:0;height:14px;background:radial-gradient(circle at 50% 70%,var(--bg) 4px,transparent 5px) 0 0/26px 14px repeat-x}
+.inner{padding:22px 18px 16px;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0;overflow:auto}
+.prompt{font-size:15px;color:var(--soft)}
+.word{font-family:Jua;font-size:clamp(30px,8vw,48px);line-height:1.1;letter-spacing:-.01em;overflow-wrap:anywhere}
+.padwrap{flex:1;min-height:220px;position:relative;border:2px dashed var(--line);border-radius:12px;touch-action:none;background:#fff}
+.padwrap canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:10px}
+.padwrap.small{flex:0 0 auto;height:min(34vh,260px)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:10px}
+.sw{width:36px;height:36px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px var(--line);cursor:pointer;padding:0}
+.sw.on{box-shadow:0 0 0 3px var(--ink)}
+.sz{width:40px;height:40px;border-radius:10px;border:2px solid var(--line);background:#fff;display:grid;place-items:center;cursor:pointer;padding:0}
+.sz i{display:block;background:var(--ink);border-radius:50%}
+.sz.on{border-color:var(--ink)}
+.btn{font-size:18px;border:0;border-radius:14px;padding:12px 20px;min-height:48px;cursor:pointer;background:var(--lav);color:var(--ink);box-shadow:0 3px 0 rgba(63,61,94,.3)}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
+.btn.go{background:var(--coral)}
+.btn.alt{background:#fff;color:var(--ink);box-shadow:0 0 0 2px var(--ink) inset}
+.btn.sm{font-size:15px;padding:8px 12px;min-height:40px}
+.btn:disabled{opacity:.4}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grow{flex:1}
+.spacer{margin-left:auto}
+input[type=text]{font:inherit;font-size:18px;padding:12px 14px;border:2px solid var(--ink);border-radius:12px;width:100%;background:#fff;color:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.card{font-family:Jua;font-size:clamp(22px,5vw,30px);background:#fff;border:3px solid var(--ink);border-radius:16px;padding:22px 10px 16px;text-align:center;cursor:pointer;position:relative;color:var(--ink)}
+.card small{display:block;font-family:"Gowun Dodum";font-size:13px;color:var(--soft);margin-top:4px}
+.card:hover{background:#fff5e0}
+.setup{display:grid;gap:16px;overflow:auto;padding-bottom:8px}
+.hero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end}
+.pg{background:#fff;border-radius:12px;aspect-ratio:4/3;display:grid;place-items:center;box-shadow:0 3px 0 rgba(63,61,94,.2);position:relative}
+.pg span{position:absolute;bottom:4px;left:8px;font-size:12px;color:var(--soft)}
+.pg svg{width:80%;height:80%}
+.title{font-family:Jua;font-size:clamp(40px,9vw,60px);line-height:1;margin:6px 0 0;letter-spacing:-.02em}
+.sub{margin:4px 0 0;font-size:16px}
+.panel{background:#fff;border-radius:18px;padding:16px;display:grid;gap:14px;box-shadow:0 3px 0 rgba(63,61,94,.2)}
+.stepper{display:flex;align-items:center;gap:10px}
+.stepper b{font-family:Jua;font-size:32px;width:2ch;text-align:center;font-weight:400}
+.names{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.names input{font-size:16px;padding:10px 12px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{font-size:15px;border:2px solid var(--ink);background:#fff;color:var(--ink);border-radius:999px;padding:6px 14px;cursor:pointer;min-height:40px}
+.seg button.on{background:var(--lav);color:var(--ink);box-shadow:0 2px 0 var(--ink)}
+.note{font-size:14px;color:var(--soft);margin:0}
+.pass{flex:1;display:grid;place-items:center;text-align:center;gap:10px;align-content:center}
+.pass .big{font-family:Jua;font-size:clamp(38px,10vw,64px);line-height:1.05}
+.pass .task{font-size:18px;background:#fff;border-radius:999px;padding:6px 16px;display:inline-block}
+.rev{display:grid;gap:14px}
+.rp{border-bottom:2px dashed var(--line);padding-bottom:14px}
+.rp .by{font-size:14px;color:var(--soft)}
+.rp img{width:100%;max-width:560px;border:2px solid var(--line);border-radius:10px;display:block;margin-top:6px;background:#fff}
+.rp .txt{font-family:Jua;font-size:28px;line-height:1.15;overflow-wrap:anywhere}
+.verdict{background:#fff5e0;border-radius:14px;padding:14px;display:grid;gap:10px}
+.score{width:100%;border-collapse:collapse}
+.score td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.score td:last-child{text-align:right;white-space:nowrap;font-family:Jua;font-size:20px}
+.ok{color:var(--tealInk)}.no{color:var(--coralInk)}
+.tag{display:inline-block;font-size:14px;background:var(--teal);color:var(--ink);border:1.5px solid var(--ink);border-radius:999px;padding:1px 10px}
+
+.hand{font-family:"Gaegu","Gowun Dodum",sans-serif;font-weight:700}
+.btn,.card,.panel,.pg,.seg button,.sz,.task,.verdict{border-radius:255px 18px 225px 18px/18px 225px 18px 255px}
+.btn{border:2.5px solid var(--ink)}
+.btn.go{transform:rotate(-1deg);background:var(--coral)}
+.btn.go:hover{transform:rotate(1deg) scale(1.02)}
+.card{transform:rotate(var(--r,0deg));transition:transform .15s}
+.card:hover{transform:rotate(0) scale(1.03)}
+.card::before{content:"";position:absolute;top:-10px;left:50%;width:58px;height:20px;margin-left:-29px;background:var(--tape,#ffb3c1);opacity:.85;transform:rotate(-4deg);border-radius:2px}
+.pg{transform:rotate(var(--r,0deg));border:2px solid var(--ink)}
+.pg::before{content:"";position:absolute;top:-9px;left:30%;width:44px;height:16px;background:var(--tape,#9be3dc);opacity:.85;transform:rotate(-6deg);border-radius:2px}
+.pg span{font-family:"Gaegu";font-weight:700;font-size:14px;color:var(--ink)}
+.hero{position:relative;padding:14px 4px 0;display:block}
+.titleRow{display:flex;align-items:flex-end;gap:10px}
+.mascot{width:74px;height:96px;flex:none}
+.mascot.big{width:120px;height:156px}
+.bob{animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-6px) rotate(3deg)}}
+@media(prefers-reduced-motion:reduce){.bob{animation:none}}
+.panel{border:2.5px solid var(--ink);position:relative}
+.sub{font-size:16px}
+.title .dot{color:var(--coral)}
+.deco{position:absolute;pointer-events:none}
+.task{border:2px solid var(--ink)}
+.book{border:2.5px solid var(--ink)}
+.prompt{font-size:16px;color:var(--ink)}
+.sw.cust{background:conic-gradient(#ffb3ba,#f5d76e,#bfe8dc,#b9d3f5,#d9ccf5,#ffb3ba);position:relative}
+.sw.cust::after{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--cc);border:2px solid #fff}
+.rgbp{flex-basis:100%;background:var(--paper);border:2.5px solid var(--ink);border-radius:18px 225px 18px 255px/255px 18px 225px 18px;padding:10px 14px;display:grid;gap:6px}
+.rgbp[hidden]{display:none}
+.rgbHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rgbHead .prev{width:32px;height:32px;border-radius:50%;border:2px solid var(--ink)}
+.rgbRow{display:grid;grid-template-columns:20px minmax(0,1fr) 3ch;gap:10px;align-items:center;font-family:Jua}
+.rgbRow output{text-align:right;font-variant-numeric:tabular-nums}
+.rgbRow input{width:100%;accent-color:var(--tr);height:28px}
+@media(max-width:520px){.inner{padding:20px 12px 12px}.btn{font-size:17px;padding:10px 16px}.sw{width:32px;height:32px}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter></svg>
+<div id="app"><p class="disp" style="font-size:28px">그림 릴레이 불러오는 중…</p></div>
+
+<script src="../classdrawer.js"></script>
+<script>
+{
+const WORDS={
+'동물':['고양이','강아지','기린','코끼리','펭귄','문어','거북이','토끼','사자','캥거루','악어','고슴도치','부엉이','돌고래','달팽이','공룡','낙타','판다','다람쥐','오리','상어','개구리','홍학','나비','말'],
+'음식':['떡볶이','김밥','피자','햄버거','라면','아이스크림','수박','바나나','케이크','팝콘','치킨','붕어빵','도넛','계란 프라이','핫도그','파인애플','초밥','호떡','솜사탕','샌드위치','당근','포도','만두','감자튀김'],
+'사물':['우산','안경','시계','가위','열쇠','의자','칫솔','냉장고','자전거','기타','풍선','카메라','전구','양말','왕관','망원경','선풍기','사다리','휴대폰','모자','피아노','연필','촛불','지갑'],
+'장소':['놀이공원','바닷가','병원','도서관','캠핑장','지하철','학교','수영장','동물원','빵집','엘리베이터','화장실','공항','미용실','교회','시장'],
+'직업':['소방관','요리사','의사','경찰관','우주비행사','마술사','화가','가수','농부','택배기사','선생님','해적','축구 선수','사진작가','발레리나'],
+'자연·날씨':['무지개','화산','눈사람','번개','해바라기','선인장','폭포','달','태풍','별똥별','눈송이','단풍잎','구름','사막','섬'],
+'행동':['줄넘기','낚시','잠자기','양치질','춤추기','하품','눈싸움','셀카 찍기','줄다리기','요가','등산','재채기','스키','볼링','노래방']
+};
+const COLORS=['#3f3d5e','#ff8fa3','#ffb877','#f5d76e','#7fcbb8','#8ab6f0','#b89cf0','#b08968'];
+const SIZES=[3,7,14];
+const TASK={pick:'주제어 고르기',pickdraw:'주제어 고르고 그리기',draw:'그림 그리기',guess:'그림 보고 맞히기',reveal:'책 펼쳐 보기'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const app=document.getElementById('app');
+let S;
+let tick=null,pad=null,ro=null;
+
+const fresh=()=>({phase:'setup',even:true,timer:60,step:0,book:[],cand:[],rerolled:false,used:[],next:null,guessMode:'key',left:0,draft:'',confirm:false,score:0,games:0,scored:false});
+const norm=t=>String(t||'').replace(/[\s.,!?~·\-]/g,'').toLowerCase();
+function newGame(){const e=S.even,t=S.timer;S=fresh();S.even=e;S.timer=t;render()}
+
+function start(data){
+  S=(data&&data.phase)?data:fresh();
+  if(S.phase==='draw'||S.phase==='guess'){S.left=S.timer;}
+  render();
+}
+window.claude?.hot?.snapshot?.(()=>S);
+
+const curJ=()=>S.even?S.book.length-1:S.book.length;
+const who=j=>j===0?'책 주인':`${j+1}번째 사람`;
+function action(j){
+  if(j===0)return S.even?'pickdraw':'pick';
+  return S.even?(j%2?'guess':'draw'):(j%2?'draw':'guess');
+}
+function stopTimer(){if(tick){clearInterval(tick);tick=null}}
+function cleanup(){stopTimer();if(ro){ro.disconnect();ro=null}pad=null}
+function render(){
+  cleanup();
+  ({setup,pass,pick,draw,guess,reveal,final})[S.phase]();
+}
+
+/* ---------- setup ---------- */
+const INK='#3f3d5e';
+function mascot(mood,cls){
+  const happy=mood!=='sad';
+  return `<svg class="mascot ${cls||''}" viewBox="0 0 80 104" aria-hidden="true"><g filter="url(#rough)" stroke="${INK}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" transform="rotate(8 40 52)">
+  <path d="M22 18h36v58H22z" fill="#ffb84d"/><path d="M22 18c0-8 36-8 36 0" fill="#ff8fa3"/><path d="M22 24h36" />
+  <path d="M22 76l18 22 18-22z" fill="#ffe2b8"/><path d="M34 91l6 7 6-7z" fill="${INK}"/>
+  <circle cx="32" cy="44" r="2.6" fill="${INK}"/><circle cx="48" cy="44" r="2.6" fill="${INK}"/>
+  <path d="${happy?'M33 53q7 7 14 0':'M33 57q7-6 14 0'}" fill="none"/>
+  <ellipse cx="27" cy="52" rx="4" ry="2.4" fill="#ff8fa3" stroke="none"/><ellipse cx="53" cy="52" rx="4" ry="2.4" fill="#ff8fa3" stroke="none"/>
+  <path d="M22 50c-8 2-12 8-12 12M58 50c8-2 12-8 12-14" fill="none"/></g></svg>`;
+}
+const STAR='M0 -8l2.4 5.2 5.6.6-4.2 3.8 1.2 5.6L0 4.4-5 7.2l1.2-5.6L-8 -2.2l5.6-.6z';
+const HEART='M0 6C-9 -1-6-9 0-4 6-9 9-1 0 6z';
+function deco(list){
+  return list.map(([shape,x,y,c,sc,rot])=>`<svg class="deco" style="left:${x};top:${y};width:${30*sc}px;height:${30*sc}px" viewBox="-12 -12 24 24" aria-hidden="true"><path d="${shape==='s'?STAR:shape==='h'?HEART:'M-9 0c3-6 6 6 9 0s6 6 9 0'}" fill="${shape==='w'?'none':c}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" transform="rotate(${rot||0})"/></svg>`).join('');
+}
+function heroSVG(){
+  const g=(inner)=>`<svg viewBox="0 0 100 75"><g filter="url(#rough)" stroke="${INK}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
+  const rays=[0,40,80,120,160,200,240,280,320].map(a=>{const r=a*Math.PI/180;return `M${50+19*Math.cos(r)} ${38+19*Math.sin(r)}L${50+28*Math.cos(r)} ${38+28*Math.sin(r)}`}).join('');
+  return `<div class="hero" aria-hidden="true">${deco([['s','2%','-4px','#f4d000',.8,10],['h','92%','58%','#ff8fa3',.7,-12]])}
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr) 18px minmax(0,1fr);align-items:center;gap:2px">
+  <div class="pg" style="--r:-3deg;--tape:#9be3dc">${g(`<path d="${rays}" fill="none" stroke="#ff9f1c" stroke-width="3"/><circle cx="50" cy="38" r="14" fill="#ffe14d"/><circle cx="45" cy="36" r="1.6" fill="${INK}"/><circle cx="55" cy="36" r="1.6" fill="${INK}"/><path d="M45 42q5 4 10 0" fill="none"/><circle cx="41" cy="41" r="2" fill="#ff8fa3" stroke="none"/><circle cx="59" cy="41" r="2" fill="#ff8fa3" stroke="none"/>`)}<span>해님 그렸어!</span></div>
+  ${arrow()}
+  <div class="pg" style="--r:2deg;--tape:#ffb3c1"><svg viewBox="0 0 100 75"><text x="50" y="40" text-anchor="middle" font-family="Gaegu" font-weight="700" font-size="17" fill="${INK}" transform="rotate(-5 50 40)">계란 프라이?</text><path d="M24 50q26 6 52 -2" stroke="#ff8fa3" stroke-width="2" fill="none" stroke-linecap="round" filter="url(#rough)"/></svg><span>음…</span></div>
+  ${arrow()}
+  <div class="pg" style="--r:-2deg;--tape:#ffe14d">${g(`<path d="M26 40c-6-15 13-21 21-15 10-8 30-2 27 12 9 8-2 22-16 18-8 8-28 6-28-4-10-2-12-8-4-11z" fill="#fff"/><circle cx="51" cy="40" r="11" fill="#ffb84d"/><circle cx="47" cy="38" r="1.6" fill="${INK}"/><circle cx="55" cy="38" r="1.6" fill="${INK}"/><path d="M47 44q4 3 8 0" fill="none"/>`)}<span>짜잔!</span></div>
+  </div></div>`;
+}
+function arrow(){return `<svg viewBox="0 0 18 20" aria-hidden="true"><path filter="url(#rough)" d="M2 10q7-5 13 0M10 5l5 5-5 4" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`}
+function setup(){
+  app.innerHTML=`<div class="setup">
+  ${heroSVG()}
+  <div class="titleRow"><div class="grow"><h1 class="title">그림 릴레이<span class="dot">!</span></h1>
+  <p class="sub">이 기기가 내 스케치북이에요. 모두 각자 폰이나 태블릿으로 동시에 시작하고, 한 차례 끝날 때마다 옆 사람에게 기기를 넘겨요. 기기가 나에게 돌아오면 결과를 확인해요.</p></div>${mascot('happy','bob')}</div>
+  <div class="panel">
+    <div><b class="disp" style="font-size:20px;font-weight:400">참가 인원</b>
+    <div class="seg" style="margin-top:6px"><button data-e="1" class="${S.even?'on':''}">짝수 인원</button><button data-e="0" class="${S.even?'':'on'}">홀수 인원</button></div>
+    <p class="note" style="margin-top:6px">${S.even?'짝수: 내가 주제어를 고르고 바로 그려요. 다음 사람은 맞히고, 그다음 사람은 그려요.':'홀수: 나는 주제어만 고르고 넘겨요. 다음 사람부터 그리기와 맞히기를 번갈아 해요.'}</p>
+    <p class="note">모두 같은 설정으로 맞춰 주세요.</p></div>
+    <div><b class="disp" style="font-size:20px;font-weight:400">한 차례 제한 시간</b>
+    <div class="seg" style="margin-top:6px">${[[0,'없음'],[45,'45초'],[60,'60초'],[90,'90초'],[120,'2분']].map(([v,l])=>`<button data-t="${v}" class="${S.timer===v?'on':''}">${l}</button>`).join('')}</div></div>
+    <button class="btn go" id="startBtn" style="font-size:22px">게임 시작</button>
+  </div></div>`;
+  app.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{S.even=b.dataset.e==='1';render()});
+  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{S.timer=+b.dataset.t;render()});
+  document.getElementById('startBtn').onclick=beginRound;
+}
+
+/* ---------- flow ---------- */
+function beginRound(){
+  S.step=0;S.book=[];S.rerolled=false;S.scored=false;S.ok=null;S.cand=drawCandidates();S.phase='pick';S.confirm=false;render();
+}
+function drawCandidates(){
+  const cats=Object.keys(WORDS).sort(()=>Math.random()-.5).slice(0,4);
+  return cats.map(cat=>{
+    let pool=WORDS[cat].filter(w=>!S.used.includes(w));
+    if(!pool.length)pool=WORDS[cat];
+    return {cat,w:pool[Math.floor(Math.random()*pool.length)]};
+  });
+}
+function advance(entry){
+  if(entry)S.book.push(entry);
+  const j=curJ();
+  S.next={j,task:action(j)};
+  S.phase='pass';S.confirm=false;render();
+}
+function topBar(name,task){
+  return `<div class="top"><span class="who">${esc(name)}</span><span class="tag">${task}</span><span class="meta">${S.even?'짝수':'홀수'} 인원 · ${S.book.length+1}번째 장</span>${S.timer&&(S.phase==='draw'||S.phase==='guess')?`<span class="timer" id="timer">${S.left}</span>`:''}</div>`;
+}
+
+/* ---------- pass screen ---------- */
+function pass(){
+  const n=S.next;
+  app.innerHTML=`<div class="top"><span class="meta" style="margin-left:0">${S.book.length}장 채움</span></div>
+  <div class="pass">${mascot('happy','big bob')}<p style="margin:0">오른쪽 사람에게 기기를 넘겨 주세요</p><div class="big">${who(n.j)} 차례</div><span class="task">${TASK[n.task]}</span><p class="note" style="color:var(--ink)">앞 사람 것 한 장만 보고 이어 가요.<br>다른 사람은 화면을 보지 마세요.</p>
+  <button class="btn go" id="ready" style="font-size:22px;margin-top:8px">받았어요, 시작</button>
+  <div style="margin-top:18px">${S.confirm?`<p class="note" style="color:var(--ink);margin-bottom:8px">책 주인이 맞나요? 결과를 열면 더 이어서 할 수 없어요.</p><div class="row" style="justify-content:center"><button class="btn alt sm" id="cancelR">아니에요</button><button class="btn sm" id="openR">네, 결과 볼게요</button></div>`:`<button class="btn alt sm" id="back">내 기기가 돌아왔어요 · 결과 보기</button>`}</div></div>`;
+  document.getElementById('ready').onclick=()=>{S.phase=n.task;S.left=S.timer;S.guessMode='key';render()};
+  if(S.confirm){
+    document.getElementById('cancelR').onclick=()=>{S.confirm=false;render()};
+    document.getElementById('openR').onclick=()=>{S.phase='reveal';S.revealN=1;render()};
+  }else document.getElementById('back').onclick=()=>{S.confirm=true;render()};
+}
+
+/* ---------- pick word ---------- */
+function pick(){
+  app.innerHTML=`${topBar('책 주인','주제어 고르기')}<div class="book"><div class="inner">
+  <p class="prompt">아무도 모르게 하나를 골라 주세요.${S.even?' 고른 다음 바로 그려요.':' 고르면 기기를 넘겨요.'}</p>
+  <div class="cards">${S.cand.map((c,i)=>`<button class="card" data-i="${i}">${esc(c.w)}<small>${esc(c.cat)}</small></button>`).join('')}</div>
+  <div class="row"><button class="btn alt sm" id="reroll" ${S.rerolled?'disabled':''}>${S.rerolled?'다시 뽑기 사용함':'다시 뽑기 (1번)'}</button><span class="spacer note">점수 ${S.score}점</span><button class="btn alt sm" id="home">새 게임</button></div>
+  </div></div>`;
+  app.querySelectorAll('.card').forEach(b=>b.onclick=()=>{
+    const w=S.cand[+b.dataset.i].w;S.used.push(w);
+    S.book.push({type:'word',by:who(0),text:w});
+    if(S.even){S.step=0;S.phase='draw';S.left=S.timer;render()}
+    else advance(null);
+  });
+  document.getElementById('reroll').onclick=()=>{S.rerolled=true;S.cand=drawCandidates();render()};
+  document.getElementById('home').onclick=newGame;
+}
+
+/* ---------- drawing pad ---------- */
+function makePad(wrap){
+  const cv=wrap.querySelector('canvas'),ctx=cv.getContext('2d');
+  const P={strokes:[],color:COLORS[0],size:1,cur:null};
+  function lw(s,w){return SIZES[s]*w/420}
+  function paint(c,W,H,list){
+    c.lineCap='round';c.lineJoin='round';
+    for(const s of list){
+      c.strokeStyle=s.c;c.fillStyle=s.c;c.lineWidth=lw(s.s,W);
+      if(s.p.length===1){c.beginPath();c.arc(s.p[0][0]*W,s.p[0][1]*H,c.lineWidth/2,0,7);c.fill();continue}
+      c.beginPath();c.moveTo(s.p[0][0]*W,s.p[0][1]*H);
+      for(let i=1;i<s.p.length;i++)c.lineTo(s.p[i][0]*W,s.p[i][1]*H);
+      c.stroke();
+    }
+  }
+  function redraw(){
+    const d=window.devicePixelRatio||1,W=wrap.clientWidth,H=wrap.clientHeight;
+    cv.width=Math.round(W*d);cv.height=Math.round(H*d);
+    ctx.setTransform(d,0,0,d,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+    paint(ctx,W,H,P.strokes);
+  }
+  const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
+  cv.addEventListener('pointerdown',e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);P.cur={c:P.color,s:P.size,p:[pos(e)]};P.strokes.push(P.cur);redraw()});
+  cv.addEventListener('pointermove',e=>{if(!P.cur)return;e.preventDefault();P.cur.p.push(pos(e));
+    const W=wrap.clientWidth,H=wrap.clientHeight,p=P.cur.p,a=p[p.length-2],b=p[p.length-1];
+    ctx.strokeStyle=P.cur.c;ctx.lineWidth=lw(P.cur.s,W);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(a[0]*W,a[1]*H);ctx.lineTo(b[0]*W,b[1]*H);ctx.stroke()});
+  const end=()=>{P.cur=null};
+  cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+  ro=new ResizeObserver(redraw);ro.observe(wrap);
+  P.undo=()=>{P.strokes.pop();redraw()};
+  P.clear=()=>{P.strokes=[];redraw()};
+  P.empty=()=>P.strokes.length===0;
+  P.image=()=>{
+    const W=wrap.clientWidth||400,H=wrap.clientHeight||300,ow=900,oh=Math.round(ow*H/W);
+    const o=document.createElement('canvas');o.width=ow;o.height=oh;const c=o.getContext('2d');
+    c.fillStyle='#fff';c.fillRect(0,0,ow,oh);paint(c,ow,oh,P.strokes);
+    return o.toDataURL('image/jpeg',.82);
+  };
+  return P;
+}
+function toolsHTML(){
+  return `<div class="tools" id="tools">
+  ${COLORS.map((c,i)=>`<button class="sw ${i===0?'on':''}" data-c="${c}" style="background:${c}" aria-label="색 ${i+1}"></button>`).join('')}
+  <button class="sw" data-c="#ffffff" style="background:#fff;font-size:12px" aria-label="지우개" title="지우개">✕</button>
+  <button class="sw cust" id="cBtn" data-c="${rgbHex()}" style="--cc:${rgbHex()}" aria-label="RGB로 색 고르기" title="내 색 만들기"></button>
+  ${SIZES.map((s,i)=>`<button class="sz ${i===1?'on':''}" data-s="${i}" aria-label="굵기 ${i+1}"><i style="width:${s+3}px;height:${s+3}px"></i></button>`).join('')}
+  <button class="btn alt sm" id="undo">되돌리기</button><button class="btn alt sm" id="clear">전체 지우기</button>
+  <div class="rgbp" id="rgbp" hidden><div class="rgbHead"><span class="prev" id="cPrev" style="background:${rgbHex()}"></span><b class="disp" style="font-weight:400;font-size:18px">내 색 만들기</b><span class="note" id="cHex">${rgbHex()}</span><button class="btn alt sm spacer" id="cClose">닫기</button></div>
+  ${['R','G','B'].map((k,i)=>`<label class="rgbRow"><span>${k}</span><input type="range" min="0" max="255" value="${S.rgb[i]}" data-k="${i}" id="rg${k}" style="--tr:${['#ffb3ba','#bfe8dc','#b9d3f5'][i]}"><output id="rv${k}">${S.rgb[i]}</output></label>`).join('')}</div></div>`;
+}
+function rgbHex(){if(!S.rgb)S.rgb=[255,170,200];return '#'+S.rgb.map(v=>(+v).toString(16).padStart(2,'0')).join('')}
+function bindTools(){
+  app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{pad.color=b.dataset.c;app.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===b))});
+  app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{pad.size=+b.dataset.s;app.querySelectorAll('[data-s]').forEach(x=>x.classList.toggle('on',x===b))});
+  document.getElementById('undo').onclick=()=>pad.undo();
+  document.getElementById('clear').onclick=()=>pad.clear();
+  const cb=document.getElementById('cBtn'),panel=document.getElementById('rgbp');
+  cb.addEventListener('click',()=>{panel.hidden=!panel.hidden});
+  document.getElementById('cClose').onclick=()=>{panel.hidden=true};
+  panel.querySelectorAll('input[type=range]').forEach(r=>r.oninput=()=>{
+    S.rgb[+r.dataset.k]=+r.value;document.getElementById('rv'+'RGB'[+r.dataset.k]).textContent=r.value;
+    const h=rgbHex();cb.dataset.c=h;cb.style.setProperty('--cc',h);document.getElementById('cPrev').style.background=h;document.getElementById('cHex').textContent=h;
+    pad.color=h;app.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===cb));
+  });
+}
+function runTimer(onEnd){
+  if(!S.timer)return;
+  tick=setInterval(()=>{
+    S.left--;const t=document.getElementById('timer');
+    if(t){t.textContent=Math.max(0,S.left);t.classList.toggle('low',S.left<=10)}
+    if(S.left<=0){stopTimer();onEnd()}
+  },1000);
+}
+function promptHTML(prev){
+  if(prev.img)return `<img src="${prev.img}" alt="앞 사람의 손글씨" style="max-height:90px;max-width:100%;border:2px solid var(--line);border-radius:8px;align-self:flex-start">`;
+  return `<div class="word">${esc(prev.text)}</div>`;
+}
+
+/* ---------- draw ---------- */
+function draw(){
+  const j=curJ(),name=who(j),prev=S.book[S.book.length-1];
+  app.innerHTML=`${topBar(name,'그리기')}<div class="book"><div class="inner">
+  <div><p class="prompt" style="margin:0">${j===0?'내가 고른 주제어':'앞 사람의 답'}을 그림으로 그려 주세요. 글자와 숫자는 안 돼요!</p>${promptHTML(prev)}</div>
+  <div class="padwrap" id="pw"><canvas></canvas></div></div></div>
+  <div class="row" style="padding-top:2px">${toolsHTML()}<button class="btn go spacer" id="done" style="margin-top:10px">다 그렸어요</button></div>`;
+  pad=makePad(document.getElementById('pw'));bindTools();
+  const submit=()=>{const img=pad.image();advance({type:'draw',by:name,img})};
+  document.getElementById('done').onclick=submit;
+  runTimer(submit);
+}
+
+/* ---------- guess ---------- */
+function guess(){
+  const name=who(curJ()),prev=S.book[S.book.length-1],hand=S.guessMode==='hand';
+  app.innerHTML=`${topBar(name,'맞히기')}<div class="book"><div class="inner">
+  <p class="prompt" style="margin:0">이 그림은 무엇일까요?</p>
+  <img src="${prev.img}" alt="앞 사람의 그림" style="flex:1;min-height:140px;width:100%;object-fit:contain;border:2px solid var(--line);border-radius:12px;background:#fff">
+  <div class="seg"><button id="mKey" class="${hand?'':'on'}">키보드로 쓰기</button><button id="mHand" class="${hand?'on':''}">손글씨로 쓰기</button></div>
+  ${hand?`<div class="padwrap small" id="pw"><canvas></canvas></div>`:`<form id="gf"><input type="text" id="gtext" maxlength="30" placeholder="정답이라고 생각하는 단어" autocomplete="off"></form>`}
+  </div></div>
+  <div class="row" style="padding-top:10px">${hand?'<div class="seg"><button id="hPen" class="on">펜</button><button id="hEr">지우개</button></div><button class="btn alt sm" id="undo">되돌리기</button><button class="btn alt sm" id="clear">전체 지우기</button>':''}<button class="btn go spacer" id="done">이걸로 할게요</button></div>`;
+  if(hand){pad=makePad(document.getElementById('pw'));pad.size=1;document.getElementById('undo').onclick=()=>pad.undo();document.getElementById('clear').onclick=()=>pad.clear();
+    const hp=document.getElementById('hPen'),he=document.getElementById('hEr');
+    hp.onclick=()=>{pad.color=COLORS[0];pad.size=1;hp.classList.add('on');he.classList.remove('on')};
+    he.onclick=()=>{pad.color='#ffffff';pad.size=2;he.classList.add('on');hp.classList.remove('on')};}
+  document.getElementById('mKey').onclick=()=>{S.guessMode='key';render()};
+  document.getElementById('mHand').onclick=()=>{S.draft=document.getElementById('gtext')?.value||S.draft;S.guessMode='hand';render()};
+  if(!hand){const g=document.getElementById('gtext');g.value=S.draft||'';document.getElementById('gf').onsubmit=e=>{e.preventDefault();submit(false)}}
+  function submit(auto){
+    if(hand){
+      if(pad.empty()&&!auto)return;
+      const e=pad.empty()?{type:'guess',by:name,text:'(시간 초과)'}:{type:'guess',by:name,img:pad.image()};
+      S.draft='';advance(e);return;
+    }
+    const v=document.getElementById('gtext').value.trim();
+    if(!v&&!auto){document.getElementById('gtext').focus();return}
+    S.draft='';advance({type:'guess',by:name,text:v||'(시간 초과)'});
+  }
+  document.getElementById('done').onclick=()=>submit(false);
+  runTimer(()=>submit(true));
+}
+
+/* ---------- reveal ---------- */
+function reveal(){
+  const b=S.book,shown=Math.min(S.revealN||1,b.length),all=shown>=b.length;
+  const page=(e,i)=>{
+    const lbl=e.type==='word'?'처음 주제어':e.type==='draw'?'그림':(i===b.length-1?'마지막 추측':'추측');
+    const body=e.img?`<img src="${e.img}" alt="${esc(e.by)}의 ${lbl}">`:`<div class="txt">${esc(e.text)}</div>`;
+    return `<div class="rp"><div class="by">${i+1}장 · ${esc(e.by)} · ${lbl}</div>${body}</div>`;
+  };
+  const last=b[b.length-1],endsGuess=last.type==='guess',auto=endsGuess&&!last.img;
+  if(all&&auto&&S.ok==null)S.ok=norm(last.text)===norm(b[0].text);
+  if(all&&S.ok!=null&&!S.scored){S.scored=true;S.games++;if(S.ok)S.score++}
+  app.innerHTML=`<div class="top"><span class="who">내 스케치북</span><span class="meta">${shown}/${b.length}장</span></div>
+  <div class="book"><div class="inner" id="rv"><div class="rev">${b.slice(0,shown).map(page).join('')}
+  ${all?`<div class="verdict">${auto?`<div><span class="prompt">처음</span> <b class="disp" style="font-size:24px;font-weight:400">${esc(b[0].text)}</b> → <span class="prompt">마지막</span> <b class="disp" style="font-size:24px;font-weight:400">${esc(last.text)}</b></div><p class="disp ${S.ok?'ok':'no'}" style="margin:0;font-size:24px">${S.ok?'정답! +1점':'아깝다! 0점'}</p><div class="row"><button class="btn go" id="toEnd">점수 보기</button></div>`:`<p style="margin:0">${endsGuess?'마지막 답이 손글씨예요. 처음 단어 <b>'+esc(b[0].text)+'</b>와 같은가요?':'마지막 장이 그림이에요. 이 그림을 보고 처음 단어를 맞혔나요?'}</p><div class="row"><button class="btn go" id="yes">맞았어요 (+1점)</button><button class="btn alt" id="no">틀렸어요</button></div>`}</div>`:''}
+  </div></div></div>
+  ${all?'':`<div class="row" style="padding-top:10px"><button class="btn alt sm" id="allBtn">한꺼번에 보기</button><button class="btn go spacer" id="nextPg" style="font-size:20px">다음 장 넘기기</button></div>`}`;
+  const rv=document.getElementById('rv');rv.scrollTop=rv.scrollHeight;
+  if(!all){
+    document.getElementById('nextPg').onclick=()=>{S.revealN=shown+1;render()};
+    document.getElementById('allBtn').onclick=()=>{S.revealN=b.length;render()};
+  }else{
+    if(auto)document.getElementById('toEnd').onclick=()=>{S.phase='final';render()};
+    else{
+      const done=ok=>{S.ok=ok;if(!S.scored){S.scored=true;S.games++;if(ok)S.score++}S.phase='final';render()};
+      document.getElementById('yes').onclick=()=>done(true);
+      document.getElementById('no').onclick=()=>done(false);
+    }
+  }
+}
+
+/* ---------- end ---------- */
+function final(){
+  const b=S.book;try{ClassDrawer.save({done:true,percent:100,state:{score:S.score,games:S.games}})}catch(e){}
+  app.innerHTML=`<div class="pass" style="position:relative">${S.ok?deco([['s','8%','6%','#f5d76e',1.2,10],['h','82%','10%','#ffb3ba',1,-10],['s','78%','40%','#bfe8dc',.9,20],['h','12%','46%','#d9ccf5',.9,8]]):''}${mascot(S.ok?'happy':'sad','big bob')}<div class="big ${S.ok?'ok':'no'}">${S.ok?'정답! +1점':'아깝다!'}</div>
+  <p style="margin:0;font-size:18px">${esc(b[0].text)}에서 시작해 ${b.length}장을 거쳐 돌아왔어요.</p>
+  <div class="panel" style="margin-top:6px;text-align:center"><span class="prompt">이 스케치북 점수</span><b class="disp" style="font-size:48px;font-weight:400;line-height:1">${S.score}점</b><span class="note">${S.games}판 중 ${S.score}번 정답</span></div>
+  <div class="row" style="justify-content:center;margin-top:10px"><button class="btn alt" id="again">다시 보기</button><button class="btn go" id="nextR" style="font-size:20px">다음 판</button></div>
+  <button class="btn sm" id="newG" style="margin-top:6px">새 게임 (점수 0점부터)</button></div>`;
+  document.getElementById('again').onclick=()=>{S.phase='reveal';S.revealN=b.length;render()};
+  document.getElementById('nextR').onclick=beginRound;
+  document.getElementById('newG').onclick=newGame;
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+
+</body></html>

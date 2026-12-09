@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>몸으로 말해요: What are you doing?</title>
+<meta name="claude:search" content="Two-player gesture guessing game for practising What are you doing? and I'm ~ing answers. One partner secretly sees a picture with a Korean description, acts it out and asks the question; the other guesses, with four choices on easy level or by speaking on hard level. A small scoreboard stays fixed at the top centre. Similar to charades.">
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 밝고 신나는 교실 놀이, 4학년이 혼자 읽고 누를 수 있게
+IDEA: 무대 위 몸짓 퀴즈 카드
+PICTURE: 가운데 큰 카드 한 장 (그림, 한국말 상황, 문장)
+COLOUR: 종이 흰색, 노랑 버튼, 빨강·파랑 짝꿍 색, 초록 정답, 빨강 오답
+TYPE / LAYOUT: Jua, 상단 중앙 고정 점수판 + 가운데 카드 한 장
+*/
+:root{color-scheme:light;--paper:#fffdf6;--ink:#2b2a33;--y:#ffd84a;--p1:#ff6b3d;--p2:#3d7bff;--ok:#bdf0cf;--no:#ffc9cb}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--paper);color:var(--ink);font:18px/1.4 Jua,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+ background-image:radial-gradient(#efe7d2 1px,transparent 1px);background-size:22px 22px;-webkit-tap-highlight-color:transparent;padding:78px 14px 24px}
+button{font:inherit;cursor:pointer;border:0;border-radius:16px;min-height:52px;padding:8px 20px;color:var(--ink);background:#fff;box-shadow:0 4px 0 #0002;font-size:22px;touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #0002}
+button:focus-visible{outline:4px solid #8fd3ff;outline-offset:2px}
+.y{background:var(--y)}.g{background:var(--ok)}.r{background:var(--no)}.gray{background:#f1ede2}
+/* 상단 중앙 고정 점수판 */
+.score{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:6px;background:#fff;border:3px solid var(--ink);border-radius:999px;padding:4px 8px;box-shadow:0 3px 0 var(--ink);font-size:17px;white-space:nowrap}
+.sc{display:flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px}
+.sc.on{background:#fff3b8}
+.sc i{width:14px;height:14px;border-radius:50%;flex:none}
+.sc b{font-weight:400;max-width:7em;overflow:hidden;text-overflow:ellipsis}
+.sc span{font-size:22px;min-width:1.2em;text-align:center}
+.score .rd{font-size:14px;opacity:.65;padding:0 4px}
+.pop{position:fixed;top:64px;left:50%;transform:translateX(-50%);font-size:24px;padding:4px 14px;border-radius:12px;opacity:0;transition:opacity .3s;z-index:6;pointer-events:none}
+.pop.show{opacity:1}
+.stage{max-width:620px;margin:0 auto;background:#fff;border:4px solid var(--ink);border-radius:26px;box-shadow:8px 8px 0 var(--ink);padding:22px;text-align:center}
+h1{font-size:clamp(24px,4vw,32px);margin:0 0 6px;line-height:1.15}
+h2{font-size:26px;margin:0 0 8px;line-height:1.2}
+.who{font-size:26px}
+.pic{font-size:clamp(80px,20vw,140px);line-height:1.1}
+.sit{display:inline-block;font-size:clamp(20px,3.6vw,26px);background:#fff3b8;border-radius:12px;padding:6px 14px;margin:4px 0}
+.sent{font-size:clamp(28px,5vw,38px);color:#1b4fd6;margin:8px 0}
+.ask{font-size:26px;margin:8px 0}
+.hint{font-size:17px;opacity:.75}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.opts button{background:#eef6ff}
+.opts button.ok{background:var(--ok)}.opts button.no{background:var(--no)}
+.cover{font-size:90px;line-height:1.1}
+.set{text-align:left;margin:10px 0}
+.set label{display:block}
+input{font:inherit;font-size:20px;padding:8px 12px;border:3px solid var(--ink);border-radius:12px;width:100%;margin:4px 0 8px}
+.lv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.lv button{background:#f1ede2}
+.lv button.sel{background:var(--y);outline:3px solid var(--ink)}
+.rules{text-align:left;font-size:16px;background:#f7f3e8;border-radius:14px;padding:10px 14px;margin-top:12px}
+.rules p{margin:3px 0}
+@media(max-width:480px){.score{font-size:14px}.sc b{max-width:4.5em}.sc span{font-size:19px}body{padding-top:70px}}
+</style>
+</head>
+<body>
+<div class="score" id="score" aria-live="polite"></div>
+<div class="pop" id="pop"></div>
+<main class="stage" id="stage"></main>
+
+<script src="../classdrawer.js"></script>
+<script>
+{
+/* ================= 선생님이 고치는 곳 ================= */
+const ACTIONS = [
+ {pic:'🎨', verb:'drawing',  ko:'그림을 그리고 있어요.'},
+ {pic:'📖', verb:'reading',  ko:'책을 읽고 있어요.'},
+ {pic:'🎤', verb:'singing',  ko:'노래를 부르고 있어요.'},
+ {pic:'💃', verb:'dancing',  ko:'춤을 추고 있어요.'},
+ {pic:'🍳', verb:'cooking',  ko:'요리를 하고 있어요.'},
+ {pic:'🏊', verb:'swimming', ko:'수영을 하고 있어요.'},
+ {pic:'😴', verb:'sleeping', ko:'잠을 자고 있어요.'},
+ {pic:'🏃', verb:'running',  ko:'달리기를 하고 있어요.'}
+];
+const ROUNDS_EACH = 4;        // 한 사람이 맞히는 횟수 (기본 4번씩, 모두 8문제)
+/* ===================================================== */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COL=['var(--p1)','var(--p2)'];
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const full=a=>`I'm ${a.verb}.`;
+let names=['짝꿍 1','짝꿍 2'], level=['하','하'], score=[0,0], round=0, actor=0, deck=[], cur=null;
+const total=()=>ROUNDS_EACH*2;
+const guesser=()=>1-actor;
+const show=h=>{$('stage').innerHTML=h;window.scrollTo(0,0)};
+
+function renderScore(){
+ $('score').innerHTML=[0,1].map(k=>`<div class="sc ${round<total()&&k===guesser()&&cur?'on':''}"><i style="background:${COL[k]}"></i><b>${esc(names[k])}</b><span>${score[k]}</span></div>`).join('<span class="rd">:</span>')
+  +`<span class="rd">${Math.min(round+1,total())}/${total()}</span>`;
+}
+function pop(ok){const p=$('pop');p.textContent=ok?'+1점! 🎉':'0점';p.style.background=ok?'var(--ok)':'var(--no)';p.classList.add('show');setTimeout(()=>p.classList.remove('show'),1300)}
+function draw(){if(!deck.length)deck=shuffle(ACTIONS);return deck.pop()}
+
+function setup(){
+ score=[0,0];round=0;actor=0;cur=null;deck=[];renderScore();
+ show(`<h1>몸으로 말해요</h1><p class="hint">What are you doing? · I'm ~ing.</p>
+  ${[0,1].map(k=>`<div class="set"><label style="color:${COL[k]}">${k?'파랑':'빨강'} 짝꿍 이름<input id="n${k}" maxlength="10" value="${esc(names[k])}"></label>
+   <div class="lv" data-k="${k}">${['하','중','상'].map(v=>`<button type="button" data-v="${v}" class="${level[k]===v?'sel':''}">${v}</button>`).join('')}</div></div>`).join('')}
+  <div class="rules"><p>🎭 문제 내는 사람만 그림을 보고, 몸으로 표현하며 "What are you doing?"이라고 물어요.</p>
+  <p>🙋 맞히는 사람은 따라 하며 "I'm ~ing."로 대답해요. 맞히면 1점, 틀리면 0점.</p>
+  <p>난이도 하: 보기 4개 · 중: 섞어서 · 상: 보기 없이 말하기</p>
+  <p>역할을 번갈아 가며 한 사람당 ${ROUNDS_EACH}번씩 맞혀요.</p></div>
+  <div class="row"><button class="y" id="go">시작하기</button></div>`);
+ document.querySelectorAll('.lv').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>{level[+g.dataset.k]=b.dataset.v;g.querySelectorAll('button').forEach(x=>x.classList.toggle('sel',x===b))}));
+ $('go').onclick=()=>{names=[0,1].map(k=>$('n'+k).value.trim()||`짝꿍 ${k+1}`);turnStart()};
+}
+/* 1) 화면 넘기기: 맞히는 사람은 보지 않기 */
+function turnStart(){
+ cur=null;renderScore();
+ const a=names[actor],g=names[guesser()];
+ show(`<p class="hint">${round+1}번째 문제</p><div class="cover">🙈</div>
+  <p class="who"><span style="color:${COL[guesser()]}">${esc(g)}</span>(은)는 눈을 감아요!</p>
+  <p class="who"><span style="color:${COL[actor]}">${esc(a)}</span>만 그림을 봐요.</p>
+  <div class="row"><button class="y" id="peek">${esc(a)}: 그림 보기</button></div>`);
+ $('peek').onclick=secret;
+}
+/* 2) 문제 내는 사람만 보는 화면 */
+function secret(){
+ cur=draw();
+ show(`<p class="hint">${esc(names[actor])}만 보세요 🤫</p><div class="pic">${cur.pic}</div>
+  <p class="sit">${esc(cur.ko)}</p><p class="sent">${esc(full(cur))}</p>
+  <p class="hint">이 행동을 몸으로 표현하면서 "What are you doing?"이라고 물어요.</p>
+  <div class="row"><button class="y" id="hide">다 봤어요, 그림 숨기기</button></div>`);
+ $('hide').onclick=guess;
+}
+/* 3) 맞히는 사람 화면 */
+function guess(){
+ renderScore();
+ const k=guesser(),lv=level[k],speak=lv==='상'||(lv==='중'&&Math.random()<.5);
+ const head=`<div class="cover">🎭</div><p class="ask"><span style="color:${COL[actor]}">${esc(names[actor])}</span>: “What are you doing?”</p>
+  <p class="hint"><span style="color:${COL[k]}">${esc(names[k])}</span>(이)가 행동을 따라 하며 대답해요. (난이도 ${lv})</p>`;
+ if(speak){
+  show(head+`<p class="sent">I'm ______ .</p><p class="hint">보기 없이 말로 대답해요.</p>
+   <div class="row"><button class="y" id="rev">정답 확인</button></div>`);
+  $('rev').onclick=()=>{show(`<div class="pic">${cur.pic}</div><p class="sit">${esc(cur.ko)}</p><p class="sent">${esc(full(cur))}</p>
+   <p class="hint">${esc(names[actor])}(이)가 판정해요. ${esc(names[k])}(이)가 맞게 말했나요?</p>
+   <div class="row"><button class="g" id="y">⭕ 맞았어요</button><button class="r" id="n">❌ 틀렸어요</button></div>`);
+   $('y').onclick=()=>result(true);$('n').onclick=()=>result(false)};
+ }else{
+  const opts=shuffle([cur.verb,...shuffle(ACTIONS.filter(x=>x.verb!==cur.verb).map(x=>x.verb)).slice(0,3)]);
+  show(head+`<p class="sent">I'm ______ .</p><div class="opts">${opts.map(o=>`<button data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div><div id="after"></div>`);
+  const bs=[...document.querySelectorAll('.opts button')];
+  bs.forEach(b=>b.onclick=()=>{const ok=b.dataset.v===cur.verb;bs.forEach(x=>{x.disabled=true;if(x.dataset.v===cur.verb)x.classList.add('ok')});if(!ok)b.classList.add('no');
+   $('after').innerHTML=`<p class="sit" style="margin-top:12px">${cur.pic} ${esc(cur.ko)}</p><p class="sent">${esc(full(cur))}</p><p class="hint">문장을 함께 소리 내어 읽어요.</p><div class="row"><button class="y" id="nx">다음</button></div>`;
+   $('nx').onclick=()=>result(ok,true)});
+ }
+}
+function result(ok){
+ const k=guesser();if(ok)score[k]++;pop(ok);
+ round++;cur=null;
+ if(round>=total()){renderScore();end();return}
+ actor=1-actor;turnStart();
+}
+function end(){
+ try{ClassDrawer.complete({score:score.slice(),names:names.slice()})}catch(e){}
+ const w=score[0]===score[1]?-1:(score[0]>score[1]?0:1);
+ show(`<div class="pic">🏆</div><h2>${w<0?'비겼어요! 둘 다 최고!':esc(names[w])+' 승리!'}</h2>
+  <p class="who"><span style="color:${COL[0]}">${esc(names[0])}</span> ${score[0]}점 : ${score[1]}점 <span style="color:${COL[1]}">${esc(names[1])}</span></p>
+  <p class="hint">Great job! 오늘 배운 문장 하나씩 말해 보고 끝내요.</p>
+  <div class="row"><button class="y" id="again">한 판 더</button><button class="gray" id="set">이름·난이도 바꾸기</button></div>`);
+ $('again').onclick=()=>{score=[0,0];round=0;actor=0;deck=[];turnStart()};$('set').onclick=setup;
+}
+setup();
+}
+</script>
+</body>
+</html>

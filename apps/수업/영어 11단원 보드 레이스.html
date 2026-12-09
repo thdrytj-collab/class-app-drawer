@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What are you doing? 보드 레이스</title>
+<meta name="claude:search" content="Two-player dice board race for practising the English question What are you doing? and answers like I'm drawing a picture. Each player picks an easy, medium or hard level; easy shows four word choices and hard asks them to say the sentence. Players see a picture with a Korean description of the situation, roll a die, move along a snaking 36-square crayon-style board, and answer picture questions; shortcut squares jump ahead on a correct answer and penalty squares send players back or make them miss a turn. Similar to a snakes-and-ladders classroom game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 밝고 장난스러운 교실 놀이판, 4학년이 혼자 읽고 조작할 수 있게
+IDEA: 스케치북 위에 크레파스로 그린 보드게임 판
+PICTURE: 6x6 뱀 모양 보드 자체, 지름길은 초록 화살표, 미끄럼은 빨간 점선
+COLOUR: 종이 흰색, 크레파스 노랑·하늘·분홍, 지름길 초록, 벌칙 빨강
+TYPE / LAYOUT: Jua, 가로 화면은 보드 왼쪽 + 조작판 오른쪽, 세로 화면은 위아래
+*/
+/* ====== 선생님이 고치는 곳: 아래 script 맨 위 ACTIONS 목록 ====== */
+:root{color-scheme:light;--paper:#fffdf6;--ink:#2b2a33;--y:#ffd84a;--sky:#8fd3ff;--pink:#ffb3c7;--go:#1f9d55;--bad:#e5484d;--p1:#ff6b3d;--p2:#3d7bff;--line:#e8e1cf}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:18px/1.4 Jua,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;overflow-x:clip;
+ background-image:radial-gradient(#efe7d2 1px,transparent 1px);background-size:22px 22px;-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer;border:0;border-radius:16px;min-height:48px;padding:8px 18px;color:var(--ink);background:#fff;box-shadow:0 4px 0 #0002;touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #0002}
+button:focus-visible{outline:4px solid var(--sky);outline-offset:2px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,340px);gap:18px;padding:14px;max-width:1300px;margin:0 auto;min-height:100%;align-items:start}
+h1{font-size:clamp(22px,3vw,32px);margin:0 0 6px;line-height:1.1}
+.wrap{position:relative;width:min(100%,calc(100vh - 90px));margin:0 auto;aspect-ratio:1}
+.board{position:absolute;inset:0;display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(6,1fr);gap:5px;padding:8px;background:#fff;border-radius:22px;border:3px solid var(--ink);box-shadow:6px 6px 0 var(--ink)}
+.cell{position:relative;border-radius:12px;background:var(--c);border:2px solid #0001;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:clamp(9px,1.5vw,15px);line-height:1.05;padding:2px;overflow:hidden}
+.cell .n{position:absolute;top:3px;left:6px;font-size:clamp(10px,1.4vw,14px);opacity:.55}
+.cell .ic{font-size:clamp(14px,3vw,30px)}
+.cell.short{background:#c9f2d7;border-color:var(--go)}
+.cell.bad{background:#ffd5d6;border-color:var(--bad)}
+.cell.start,.cell.goal{background:var(--y);border-color:var(--ink)}
+svg.links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.tok{position:absolute;width:7%;aspect-ratio:1;border-radius:50%;border:3px solid #fff;box-shadow:0 3px 0 #0004;z-index:3;transition:left .22s,top .22s;display:grid;place-items:center;color:#fff;font-size:clamp(10px,1.6vw,16px)}
+.side{display:flex;flex-direction:column;gap:12px}
+.card{background:#fff;border:3px solid var(--ink);border-radius:18px;padding:12px 14px;box-shadow:4px 4px 0 var(--ink)}
+.pl{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;border:3px solid transparent}
+.pl.on{border-color:var(--ink);background:#fff7d1}
+.dot{width:26px;height:26px;border-radius:50%;flex:none}
+.pl b{flex:1;font-weight:400;font-size:20px}
+.pl small{font-size:15px;opacity:.7}
+.die{width:110px;height:110px;margin:4px auto 10px;background:#fff;border:4px solid var(--ink);border-radius:22px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:14px;gap:4px}
+.die i{border-radius:50%;background:var(--ink);visibility:hidden}
+.die i.v{visibility:visible}
+.die.roll{animation:sh .45s}
+@keyframes sh{25%{transform:rotate(18deg)}50%{transform:rotate(-14deg)}75%{transform:rotate(8deg)}}
+#roll{width:100%;font-size:24px;background:var(--y)}
+#roll:disabled{opacity:.5}
+#msg{min-height:3em;font-size:17px}
+.legend{font-size:15px;display:grid;gap:4px}
+.legend span{display:inline-block;width:16px;height:16px;border-radius:5px;vertical-align:-2px;margin-right:6px;border:2px solid}
+.small{font-size:15px;background:#f1ede2}
+.ov{position:fixed;inset:0;background:#2b2a3399;display:none;place-items:center;padding:14px;z-index:9}
+.ov.show{display:grid}
+.modal{background:#fff;border:4px solid var(--ink);border-radius:24px;box-shadow:8px 8px 0 var(--ink);padding:22px;width:min(560px,100%);text-align:center;max-height:96vh;overflow:auto}
+.modal h2{margin:0 0 8px;font-size:26px;line-height:1.15}
+.pic{font-size:clamp(70px,16vw,120px);line-height:1.1}
+.ask{font-size:24px;margin:6px 0}
+.sit{display:inline-block;font-size:clamp(20px,3.6vw,26px);background:#fff3b8;border-radius:12px;padding:6px 14px;margin:2px 0 6px}
+.sent{font-size:clamp(24px,4.5vw,34px);margin:10px 0;color:#1b4fd6}
+.blank{display:inline-block;min-width:5em;border-bottom:4px solid var(--ink)}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.opts button{font-size:22px;background:#eef6ff}
+.opts button.ok{background:#bdf0cf}.opts button.no{background:#ffc9cb}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+.row button{font-size:21px}
+.g{background:#bdf0cf}.r{background:#ffc9cb}.y{background:var(--y)}
+.hint{font-size:16px;opacity:.7}
+/* 난이도 선택 */
+.who{text-align:left;margin-bottom:10px}
+.lv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.lv button{font-size:20px;background:#f1ede2}
+.lv button.sel{background:var(--y);outline:3px solid var(--ink)}
+input{font:inherit;font-size:20px;padding:8px 12px;border:3px solid var(--ink);border-radius:12px;width:100%;margin:4px 0 10px}
+@media(max-width:820px),(orientation:portrait){.app{grid-template-columns:minmax(0,1fr)}.wrap{width:min(100%,62vh)}}
+@media(prefers-reduced-motion:reduce){.tok{transition:none}.die.roll{animation:none}}
+</style>
+</head>
+<body>
+<div class="app">
+ <main>
+  <h1>What are you doing? 보드 레이스</h1>
+  <div class="wrap"><div class="board" id="board"></div><svg class="links" id="links"></svg><div id="toks"></div></div>
+ </main>
+ <aside class="side">
+  <div class="card" id="players"></div>
+  <div class="card">
+   <div class="die" id="die"></div>
+   <button id="roll">🎲 주사위 굴리기</button>
+   <p id="msg">짝꿍 이름을 정하고 시작해요!</p>
+  </div>
+  <div class="card legend">
+   <div><span style="background:#c9f2d7;border-color:var(--go)"></span>지름길: 문제를 맞히면 초록 화살표로 점프!</div>
+   <div><span style="background:#ffd5d6;border-color:var(--bad)"></span>벌칙: 뒤로 가기, 미끄럼, 한 번 쉬기</div>
+   <div>보통 칸: 문제를 틀리면 출발했던 칸으로 돌아가요.</div>
+   <div>주사위 수가 남은 칸보다 커도 도착 칸에 닿으면 승리!</div>
+  </div>
+  <button class="small" id="reset">처음부터 다시</button>
+ </aside>
+</div>
+
+<div class="ov" id="ov"><div class="modal" id="modal"></div></div>
+
+<script src="../classdrawer.js"></script>
+<script>
+{
+/* ================= 선생님이 고치는 곳 =================
+   pic: 그림(이모지), verb: ~ing 낱말, rest: 뒤에 오는 말(예: 'a picture', 없으면 ''), ko: 한국말 상황 설명 */
+const ACTIONS = [
+ {pic:'🎨', verb:'drawing',  rest:'', ko:'친구가 그림을 그리고 있어요.'},
+ {pic:'📖', verb:'reading',  rest:'', ko:'친구가 책을 읽고 있어요.'},
+ {pic:'🎤', verb:'singing',  rest:'', ko:'친구가 노래를 부르고 있어요.'},
+ {pic:'💃', verb:'dancing',  rest:'', ko:'친구가 춤을 추고 있어요.'},
+ {pic:'🍳', verb:'cooking',  rest:'', ko:'친구가 요리를 하고 있어요.'},
+ {pic:'🏊', verb:'swimming', rest:'', ko:'친구가 수영을 하고 있어요.'},
+ {pic:'😴', verb:'sleeping', rest:'', ko:'친구가 잠을 자고 있어요.'},
+ {pic:'🏃', verb:'running',  rest:'', ko:'친구가 달리기를 하고 있어요.'}
+];
+const WRONG_GOES_BACK = true;   // 보통 칸에서 틀리면 출발 칸으로 (false로 바꾸면 그 자리에 머묾)
+/* 특별 칸 (0=출발, 35=도착) */
+const SPECIAL = {
+ 3:{t:'short',to:12}, 9:{t:'short',to:20}, 16:{t:'short',to:27}, 23:{t:'short',to:31},
+ 7:{t:'rest'}, 14:{t:'slide',to:5}, 19:{t:'back',n:3}, 25:{t:'rest'}, 29:{t:'slide',to:17}, 33:{t:'back',n:4}
+};
+/* ===================================================== */
+const LAST=35, COLS=6, CR=['#fff3b8','#d9f0ff','#ffe1ea','#e9e3ff'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let names=['짝꿍 1','짝꿍 2'], level=['하','하'], pos=[0,0], skip=[false,false], turn=0, busy=true;
+const COL=['var(--p1)','var(--p2)'];
+
+function rc(i){const r=Math.floor(i/COLS);const c=r%2===0?i%COLS:COLS-1-i%COLS;return {row:COLS-r,col:c+1}}
+function label(i){
+ if(i===0)return '<span class="ic">🚩</span>출발';
+ if(i===LAST)return '<span class="ic">🏆</span>도착';
+ const s=SPECIAL[i];if(!s)return '';
+ if(s.t==='short')return `<span class="ic">🚀</span>지름길<br>→${s.to}`;
+ if(s.t==='rest')return '<span class="ic">😴</span>한 번<br>쉬기';
+ if(s.t==='slide')return `<span class="ic">🛝</span>미끄럼<br>→${s.to}`;
+ return `<span class="ic">⏪</span>뒤로<br>${s.n}칸`;
+}
+function cls(i){if(i===0)return 'start';if(i===LAST)return 'goal';const s=SPECIAL[i];if(!s)return '';return s.t==='short'?'short':'bad'}
+$('board').innerHTML=Array.from({length:LAST+1},(_,i)=>{const p=rc(i);
+ return `<div class="cell ${cls(i)}" id="c${i}" style="grid-row:${p.row};grid-column:${p.col};--c:${CR[i%4]}"><span class="n">${i}</span>${label(i)}</div>`}).join('');
+$('toks').innerHTML=[0,1].map(k=>`<div class="tok" id="t${k}" style="background:${COL[k]}">${k+1}</div>`).join('');
+
+function center(i){const w=$('board').parentElement.getBoundingClientRect(),c=$('c'+i).getBoundingClientRect();
+ return {x:c.left-w.left+c.width/2,y:c.top-w.top+c.height/2,w:c.width}}
+function drawLinks(){
+ let h=`<defs><marker id="ag" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1f9d55"/></marker>
+ <marker id="ar" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e5484d"/></marker></defs>`;
+ for(const [k,s] of Object.entries(SPECIAL)){if(!s.to)continue;const a=center(+k),b=center(s.to);
+  const g=s.t==='short',mx=(a.x+b.x)/2+(g?-1:1)*a.w*.6,my=(a.y+b.y)/2;
+  h+=`<path d="M${a.x} ${a.y}Q${mx} ${my} ${b.x} ${b.y}" fill="none" stroke="${g?'#1f9d55':'#e5484d'}" stroke-width="5" stroke-linecap="round" ${g?'':'stroke-dasharray="4 9"'} marker-end="url(#${g?'ag':'ar'})" opacity=".85"/>`}
+ $('links').innerHTML=h; placeToks();
+}
+function placeToks(){[0,1].forEach(k=>{const c=center(pos[k]),t=$('t'+k),s=t.offsetWidth;
+ const dx=pos[0]===pos[1]?(k?.22:-.22)*c.w:0;t.style.left=(c.x-s/2+dx)+'px';t.style.top=(c.y-s/2)+'px'})}
+const ro=new ResizeObserver(drawLinks);ro.observe($('board'));
+
+const PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+function showDie(n){$('die').innerHTML=Array.from({length:9},(_,i)=>`<i class="${PIPS[n].includes(i)?'v':''}"></i>`).join('')}
+showDie(1);
+function renderPlayers(){$('players').innerHTML=[0,1].map(k=>`<div class="pl ${k===turn?'on':''}"><span class="dot" style="background:${COL[k]}"></span><b>${esc(names[k])}</b><small>난이도 ${level[k]} · ${pos[k]}번 칸${skip[k]?' · 쉬는 중':''}</small></div>`).join('')}
+function say(t){$('msg').innerHTML=t}
+
+async function walk(k,to){const d=to>pos[k]?1:-1;while(pos[k]!==to){pos[k]+=d;placeToks();renderPlayers();await sleep(240)}}
+async function jump(k,to){pos[k]=to;placeToks();renderPlayers();await sleep(450)}
+
+function modal(html){$('modal').innerHTML=html;$('ov').classList.add('show')}
+function close(){$('ov').classList.remove('show')}
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const full=a=>`I'm ${a.verb}${a.rest?' '+a.rest:''}.`;
+
+/* 문제: 말하기(짝꿍이 판정) 또는 빈칸 고르기 */
+function ask(title){return new Promise(res=>{
+ const a=pick(ACTIONS), other=names[1-turn];
+ const lv=level[turn];
+ if(lv==='상'||(lv==='중'&&Math.random()<.5)){
+  modal(`<h2>${esc(title)}</h2><div class="pic">${a.pic}</div><p class="sit">${esc(a.ko)}</p>
+   <p class="ask">${esc(other)}: “What are you doing?”</p>
+   <p class="hint">${esc(names[turn])}(이)가 그림을 보고 영어 문장으로 대답해요.</p>
+   <div class="row"><button class="y" id="see">정답 확인</button></div>`);
+  $('see').onclick=()=>{$('modal').querySelector('.row').innerHTML='';
+   $('modal').insertAdjacentHTML('beforeend',`<p class="sent">${esc(full(a))}</p><p class="hint">${esc(other)}(이)가 판정해 주세요.</p>
+    <div class="row"><button class="g" id="yes">⭕ 맞게 말했어요</button><button class="r" id="no">❌ 다시 연습해요</button></div>`);
+   $('yes').onclick=()=>{close();res(true)};$('no').onclick=()=>{close();res(false)}};
+ }else{
+  const opts=shuffle([a.verb,...shuffle(ACTIONS.filter(x=>x.verb!==a.verb).map(x=>x.verb)).slice(0,3)]);
+  modal(`<h2>${esc(title)}</h2><div class="pic">${a.pic}</div><p class="sit">${esc(a.ko)}</p>
+   <p class="ask">What are you doing?</p>
+   <p class="sent">I'm <span class="blank">&nbsp;</span>${a.rest?' '+esc(a.rest):''}.</p>
+   <div class="opts">${opts.map(o=>`<button data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div><div id="after"></div>`);
+  const bs=[...$('modal').querySelectorAll('.opts button')];
+  bs.forEach(b=>b.onclick=()=>{const ok=b.dataset.v===a.verb;bs.forEach(x=>{x.disabled=true;if(x.dataset.v===a.verb)x.classList.add('ok')});if(!ok)b.classList.add('no');
+   $('after').innerHTML=`<p class="hint">${ok?'정답! 문장을 소리 내어 읽어 봐요.':'아쉬워요. 정답 문장을 함께 읽어 봐요.'}<br><b>${esc(full(a))}</b></p><div class="row"><button class="y" id="go">계속하기</button></div>`;
+   $('go').onclick=()=>{close();res(ok)}});
+ }
+})}
+
+async function roll(){
+ if(busy)return;busy=true;$('roll').disabled=true;
+ const k=turn,start=pos[k];
+ $('die').classList.remove('roll');void $('die').offsetWidth;$('die').classList.add('roll');
+ for(let i=0;i<7;i++){showDie(1+Math.floor(Math.random()*6));await sleep(60)}
+ const d=1+Math.floor(Math.random()*6);showDie(d);
+ say(`${esc(names[k])}: 주사위 ${d}!`);await sleep(350);
+ let t=start+d;
+ if(t>LAST)t=LAST;   // 넘쳐도 도착 칸에 닿으면 승리
+ await walk(k,t);
+ await land(k,start);
+ if(pos[k]===LAST){win(k);return}
+ next();
+}
+async function land(k,start){
+ const i=pos[k],s=SPECIAL[i];
+ if(i===LAST)return;
+ if(s&&s.t==='short'){const ok=await ask('🚀 지름길 찬스!');
+  if(ok){say(`정답! ${s.to}번 칸으로 점프! 🚀`);await jump(k,s.to)}else say('아쉬워요. 지름길은 다음 기회에!');return}
+ if(s&&s.t==='slide'){say(`앗, 미끄럼! ${s.to}번 칸으로 내려가요. 🛝`);await sleep(500);await jump(k,s.to);return}
+ if(s&&s.t==='back'){say(`벌칙! 뒤로 ${s.n}칸. ⏪`);await sleep(400);await walk(k,Math.max(0,i-s.n));return}
+ if(s&&s.t==='rest'){skip[k]=true;say('😴 다음 차례에 한 번 쉬어요.');renderPlayers();return}
+ const ok=await ask(`${i}번 칸 문제`);
+ if(ok)say('정답! 그 자리에 머물러요. 👍');
+ else if(WRONG_GOES_BACK&&start!==i){say(`틀렸어요. ${start}번 칸으로 돌아가요.`);await sleep(400);await jump(k,start)}
+ else say('틀렸어요. 다음에 다시 도전!');
+}
+function next(){
+ turn=1-turn;
+ if(skip[turn]){skip[turn]=false;say($('msg').innerHTML+`<br>${esc(names[turn])}(은)는 이번에 쉬어요.`);turn=1-turn}
+ renderPlayers();say($('msg').innerHTML+`<br><b>${esc(names[turn])} 차례!</b>`);
+ busy=false;$('roll').disabled=false;
+}
+function win(k){renderPlayers();try{ClassDrawer.complete({winner:names[k]})}catch(e){}
+ modal(`<h2>🏆 ${esc(names[k])} 승리!</h2><p class="ask">Great job!</p><p class="hint">두 사람 모두 배운 문장 하나씩 말해 보고 끝내요.</p><div class="row"><button class="y" id="again">한 판 더</button></div>`);
+ $('again').onclick=()=>{close();setup()}}
+function setup(){
+ pos=[0,0];skip=[false,false];turn=0;busy=true;$('roll').disabled=true;placeToks();renderPlayers();
+ modal(`<h2>이름과 난이도 정하기</h2><p class="hint">빨강 말이 먼저 시작해요.</p>
+  ${[0,1].map(k=>`<div class="who"><label style="color:${COL[k]}">${k?'파랑':'빨강'} 말 이름<input id="n${k}" maxlength="10" value="${esc(names[k])}"></label>
+   <div class="lv" data-k="${k}">${['하','중','상'].map(v=>`<button type="button" data-v="${v}" class="${level[k]===v?'sel':''}">${v}</button>`).join('')}</div></div>`).join('')}
+  <p class="hint">하: 보기 4개 중에서 골라요 · 중: 섞어서 나와요 · 상: 보기 없이 직접 말해요</p>
+  <div class="row"><button class="y" id="startb">시작하기</button></div>`);
+ $('modal').querySelectorAll('.lv').forEach(g=>g.querySelectorAll('button').forEach(b=>b.onclick=()=>{level[+g.dataset.k]=b.dataset.v;g.querySelectorAll('button').forEach(x=>x.classList.toggle('sel',x===b))}));
+ $('startb').onclick=()=>{names=[0,1].map(k=>$('n'+k).value.trim()||`짝꿍 ${k+1}`);close();busy=false;$('roll').disabled=false;renderPlayers();say(`<b>${esc(names[0])} 차례!</b> 주사위를 굴려요.`)};
+}
+$('roll').onclick=roll;
+$('reset').onclick=()=>{if(!busy)setup()};
+renderPlayers();drawLinks();setup();
+}
+</script>
+</body>
+</html>
