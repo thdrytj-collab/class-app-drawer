@@ -3167,5 +3167,14 @@ applyTheme(THEME);applyAnim();
 window.__oc={get G(){return G},handle,botMove};
 }
 </script>
+<script>
+/* 방 번호 칸: 예전 번호(QR로 들어왔던 번호)가 남아 있어도 새로 누른 번호로 바뀌게 */
+(function(){var i=document.getElementById('codeIn');if(!i)return;i.removeAttribute('maxlength');
+var fresh=false;i.addEventListener('focus',function(){fresh=true;});
+i.addEventListener('beforeinput',function(e){if(fresh&&/^insert/.test(e.inputType||'')&&i.value)i.value='';fresh=false;});
+i.addEventListener('input',function(){var d=i.value.replace(/\D/g,'');if(d.length>4)d=d.slice(-4);if(i.value!==d)i.value=d;});
+if(/[?&]room=/.test(location.search)){var q=new URLSearchParams(location.search);q.delete('room');var s=q.toString();history.replaceState(null,'',location.pathname+(s?'?'+s:''));}
+})();
+</script>
 </body>
 </html>
