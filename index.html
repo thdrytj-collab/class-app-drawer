@@ -30,7 +30,7 @@
   button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 
   /* ---------- 홈 ---------- */
-  #home{height:100%;display:grid;grid-template-rows:auto 1fr auto auto}
+  #home{height:100%;display:grid;grid-template-rows:auto 1fr auto auto;grid-template-columns:minmax(0,1fr)}
   #home.hide{visibility:hidden}
   .top{display:flex;align-items:center;justify-content:space-between;padding:22px 36px 0;gap:16px}
   .brand{display:flex;align-items:center;gap:12px;min-width:0}
@@ -62,15 +62,16 @@
   .clock b{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
   .clock small{display:block;font-size:13px;color:var(--ink-soft)}
 
-  .shelf{display:flex;flex-direction:column;justify-content:center;min-height:0}
+  .shelf{display:flex;flex-direction:column;justify-content:flex-start;min-height:0;overflow:hidden;padding-top:6px}
   .shelf-label{padding:0 40px 10px;font-size:15px;color:var(--ink-soft);font-weight:600}
   .shelf-label b{color:var(--ink)}
-  .row{display:flex;gap:22px;overflow-x:auto;overflow-y:visible;padding:14px 40px 22px;scroll-behavior:smooth;scrollbar-width:none}
+  .row{display:grid;grid-template-columns:repeat(5,minmax(0,var(--tile)));justify-content:center;align-content:start;gap:26px 22px;
+       overflow-y:auto;overflow-x:hidden;min-height:0;padding:14px 40px 22px;scroll-behavior:smooth;scrollbar-width:none}
   .row::-webkit-scrollbar{display:none}
 
-  .tile{flex:0 0 var(--tile);display:flex;flex-direction:column;gap:10px;outline:none;position:relative}
+  .tile{min-width:0;display:flex;flex-direction:column;gap:10px;outline:none;position:relative}
   .art{
-    width:var(--tile);height:var(--tile);border-radius:22%;position:relative;
+    width:100%;aspect-ratio:1/1;border-radius:22%;position:relative;container-type:inline-size;
     display:flex;align-items:center;justify-content:center;overflow:hidden;
     box-shadow:0 1px 2px rgba(47,59,51,.10),0 6px 16px rgba(47,59,51,.10);
     outline:4px solid transparent;outline-offset:5px;
@@ -78,12 +79,12 @@
   }
   .art,.folder,.info,.vbar button,.bottom .acts button{cursor:pointer}
   .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
-  .art .emoji{font-size:calc(var(--tile)*.48);line-height:1;filter:drop-shadow(0 4px 6px rgba(47,59,51,.18))}
-  .art .letter{font-size:calc(var(--tile)*.44);font-weight:800;color:rgba(47,59,51,.78)}
+  .art .emoji{font-size:calc(var(--tile)*.48);font-size:48cqw;line-height:1;filter:drop-shadow(0 4px 6px rgba(47,59,51,.18))}
+  .art .letter{font-size:calc(var(--tile)*.44);font-size:44cqw;font-weight:800;color:rgba(47,59,51,.78)}
   .art::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(47,59,51,.08);pointer-events:none}
   .tile.sel .art{outline-color:var(--ink);transform:translateY(-4px)}
   .tile .name{font-size:17px;font-weight:700;line-height:1.3;word-break:keep-all;padding:0 2px;margin-top:4px}
-  .tile .meta{font-size:13px;color:var(--ink-soft);padding:0 2px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile .meta{font-size:13px;color:var(--ink-soft);padding:0 2px;display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tile .meta b{color:var(--ink);font-weight:700}
   .info{
     position:absolute;top:9%;right:9%;width:13%;height:13%;min-width:22px;min-height:22px;padding:0;z-index:2;
@@ -177,12 +178,12 @@
 
   @media (max-width:700px){
     :root{--tile:140px}
-    .top{padding:16px 18px 0}
+    .top{padding:16px 18px 0;flex-wrap:wrap;row-gap:10px}
     .clock{display:none}
     .me .out{padding:5px 8px}
-    .row{padding:12px 18px 18px;gap:14px}
+    .row{padding:12px 18px 18px;gap:18px 14px;grid-template-columns:repeat(3,minmax(0,1fr))}
     .shelf-label{padding:0 18px 6px}
-    .art .emoji{font-size:58px}.art .letter{font-size:52px}
+    .art .emoji{font-size:48cqw}.art .letter{font-size:44cqw}
     .info{width:30px;height:30px;top:7px;right:7px}
     .tile .name{font-size:15px}
     .dock{gap:14px}
@@ -692,6 +693,8 @@ document.addEventListener('keydown',e=>{
   if(S.focus==='tiles'){
     if(e.key==='ArrowRight' && list.length){ S.sel=Math.min(S.sel+1,list.length-1); renderRow(); }
     else if(e.key==='ArrowLeft' && list.length){ S.sel=Math.max(S.sel-1,0); renderRow(); }
+    else if(e.key==='ArrowDown' && list.length && S.sel+gridCols()<list.length){ S.sel+=gridCols(); renderRow(); }
+    else if(e.key==='ArrowUp' && list.length && S.sel-gridCols()>=0){ S.sel-=gridCols(); renderRow(); }
     else if(e.key==='ArrowDown'){ S.focus='dock'; S.dockSel=Math.max(0,items.findIndex(x=>x.key===S.folder)); renderRow(); renderDock(); }
     else if(e.key==='Enter' && list[S.sel]) openApp(list[S.sel]);
     else if((e.key==='i'||e.key==='I'||e.key==='ㅑ') && list[S.sel]) showInfo(list[S.sel]);
@@ -706,6 +709,7 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ---------- 기타 ---------- */
+function gridCols(){ const c=getComputedStyle($('row')).gridTemplateColumns; return Math.max(1,c?c.split(' ').length:5); }
 let tt; function toast(m){ const t=$('toast'); t.textContent=m; t.style.display='block'; clearTimeout(tt); tt=setTimeout(()=>t.style.display='none',2800); }
 
 /* ---------- PWA: 앱으로 설치 ---------- */
