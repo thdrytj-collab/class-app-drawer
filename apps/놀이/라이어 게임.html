@@ -2811,8 +2811,9 @@ function view(fid){
 }
 function myHostId(){const p=H.players.find(p=>p.conn==='host');return p?p.id:null;}
 function sync(){
+  H.sn=(H.sn||0)+1;
   for(const p of H.players){
-    if(p.conn&&typeof p.conn==='object'&&p.online){try{p.conn.send({t:'st',you:p.id,s:view(p.id)});}catch(e){}}
+    if(p.conn&&typeof p.conn==='object'&&p.online){try{p.conn.send({t:'st',you:p.id,n:H.sn,s:view(p.id)});}catch(e){}}
   }
   const me=H.local?null:(H.hostPlays?myHostId():null);
   setView(view(me));
@@ -2861,7 +2862,7 @@ function hostRecv(L,d){
   L.seen=Date.now();
   let p=H.players.find(p=>p.tok===cid&&p.conn!=='host');
   if(d.t==='join'){
-    if(p){ if(!liveOther(p,L)){p.conn=L;p.online=true;} p.seen=Date.now();sync();return; }
+    if(p){ p.conn=L;p.online=true;p.seen=Date.now();sync();return; }
     if(H.phase!=='lobby'&&H.phase!=='end'){L.send({t:'err',m:'지금은 게임 중이야. 이번 판이 끝나면 다시 들어와!'});return;}
     if(visible().length>=MAXP){L.send({t:'err',m:'방이 꽉 찼어 (최대 '+MAXP+'명)'});return;}
     p=addPlayer(String(d.name||'친구').slice(0,8),L,cid);p.seen=Date.now();toast(p.name+' 들어왔어!');sync();return;
@@ -2919,28 +2920,29 @@ function openRoom(name){
 }
 
 /* --- 참가자 --- */
+let lastN=-1;
 function joinRoom(name,code){
   if(!window.mqtt&&!window.Peer){toast('연결 기능을 못 불러왔어. 인터넷을 확인해 줘',3500);return;}
   cleanupNet();
   MODE='guest';myName=name;myCode=code;leaving=false;keepAwake();
   if(!V){showGame();renderWait(code+'번 방 찾는 중…');}
-  let done=false; const join={t:'join',name,cid:TOK}; lastHostMsg=Date.now();
+  let done=false; const join={t:'join',name,cid:TOK}; lastHostMsg=Date.now(); lastN=-1;
   const fail=m=>{if(MODE!=='guest'||myCode!==code) return;toast(m,4500);goHome();$('#codeIn').value=code;};
   const got=(L,d)=>{
-    if(done&&L!==hostLink) return;
     if(d.t==='st'){
-      if(!done){done=true;hostLink=L;joinT.forEach(clearTimeout);joinT=[];
-        mq.forEach(c=>{if(L.c!==c) try{c.end(true);}catch(e){}}); mq=mq.filter(c=>L.c===c);
+      if(!done){done=true;joinT.forEach(clearTimeout);joinT=[];
         if(L.kind!=='p'&&peer){try{peer.destroy();}catch(e){} peer=null;}}
-      lost=false;hideLost();lastHostMsg=Date.now();setView(d.s);
-    }else if(d.t==='hb'){lastHostMsg=Date.now();if(lost){lost=false;hideLost();}}
+      hostLink=L;lost=false;hideLost();lastHostMsg=Date.now();
+      if(d.n!=null){ if(d.n<lastN) return; lastN=d.n; }       // 늦게 온 옛 화면은 버림
+      setView(d.s);
+    }else if(d.t==='hb'){ if(!done) return; hostLink=L;lastHostMsg=Date.now();if(lost){lost=false;hideLost();}}
     else if(d.t==='err'){done=true;V=null;fail(d.m);}
   };
   const gls=new Map();
   const gl=c=>{let L=gls.get(c);if(!L){L={kind:'m',c,send(x){pub(c,TOP+code+'/h',Object.assign({},x,{cid:TOK}));}};gls.set(c,L);}return L;};
   mq=mqttAll((c,d)=>got(gl(c),d));
   /* 연결(또는 다시 연결)될 때마다 방장에게 "나 여기 있어" */
-  mq.forEach(c=>c.on('connect',()=>c.subscribe(TOP+code+'/g/'+TOK,{qos:1},()=>{if(!done||(hostLink&&hostLink.c===c)) pub(c,TOP+code+'/h',join);})));
+  mq.forEach(c=>c.on('connect',()=>c.subscribe(TOP+code+'/g/'+TOK,{qos:1},()=>{if(!done||!hostLink||hostLink.c===c||!(hostLink.c&&hostLink.c.connected)){if(done) hostLink=gl(c); pub(c,TOP+code+'/h',join);}})));
   joinT.push(setTimeout(()=>{
     if(done||!window.Peer) return;
     try{
@@ -2951,14 +2953,17 @@ function joinRoom(name,code){
         const L={kind:'p',send(x){try{if(c.open)c.send(Object.assign({},x,{cid:TOK}));}catch(e){}}};
         c.on('open',()=>{if(!done) c.send(join);});
         c.on('data',d=>{if(d&&typeof d==='object') got(L,d);});
-        c.on('close',()=>{if(hostLink===L&&!leaving) setLost();});
+        c.on('close',()=>{if(hostLink===L&&!leaving){const m=mq.find(x=>x.connected); hostLink=m?gl(m):null; if(hostLink) hostLink.send(join); else setLost();}});
       });
     }catch(e){}
   },3000));
   joinT.push(setTimeout(()=>{if(!done){V=null;fail(code+'번 방을 못 찾았어. 번호가 맞는지, 방장 화면이 켜져 있는지 확인해 줘');}},16000));
   hbT=setInterval(()=>{
-    if(!hostLink) return; hostLink.send({t:'ping'});
-    if(document.visibilityState==='visible'&&Date.now()-lastHostMsg>20000) setLost();
+    if(!done) return;
+    if(!hostLink||(hostLink.kind==='m'&&!hostLink.c.connected)){const m=mq.find(x=>x.connected); if(m){hostLink=gl(m); hostLink.send(join);}}
+    if(hostLink) hostLink.send({t:'ping'});
+    const quiet=Date.now()-lastHostMsg;
+    if(document.visibilityState==='visible'&&quiet>20000){ setLost(); if(quiet%9000<3000) mq.filter(x=>x.connected).forEach(x=>pub(x,TOP+code+'/h',join)); }
   },3000);
 }
 function setLost(){if(leaving||MODE!=='guest'||lost) return;lost=true;let el=$('.lost');

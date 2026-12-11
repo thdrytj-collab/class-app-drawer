@@ -2829,7 +2829,7 @@ function josa(w,a,b){const c=w.charCodeAt(w.length-1);if(c<0xAC00||c>0xD7A3)retu
 const nameOf=s=>s===V.me?'나':esc(V.seats[s].name);
 const subj=s=>s===V.me?'내가':esc(josa(V.seats[s].name,'이','가'));
 const poss=s=>s===V.me?'내':esc(V.seats[s].name)+'의';
-function spd(){return (ui.fast?.5:1)*(Q.length>1?.4:1);}
+function spd(){return document.hidden?0.02:(ui.fast?.5:1)*(Q.length>1?.4:1);}
 function wait(ms){const sid=SID;return new Promise((res,rej)=>setTimeout(()=>sid!==SID?rej(ABORT):res(),ms*spd()));}
 function rectOf(el){const r=el.getBoundingClientRect();return{cx:r.left+r.width/2,cy:r.top+r.height/2,w:el.offsetWidth||ui.cw};}
 function fanRect(s){const o=oppEls[s];if(!o)return{cx:innerWidth/2,cy:60,w:ui.mcw};const r=o.mini.getBoundingClientRect();return{cx:r.left+r.width/2,cy:r.top+r.height/2,w:ui.mcw};}
@@ -2870,15 +2870,20 @@ function fly(card,f1,f2,from,to,dur=480,delay=0){
   const mid={cx:(from.cx+to.cx)/2,cy:Math.min(from.cy,to.cy)-34,w:Math.max(from.w,to.w)*1.05};
   const flip=f1!==f2;
   const kf=[box(from,'rotate(0deg) scale(1,1)'),{...box(mid,`rotate(${flip?0:-10}deg) scale(${flip?0.02:1},1)`),offset:.5},box(to,'rotate(0deg) scale(1,1)')];
+  if(document.hidden) return sid!==SID?Promise.reject(ABORT):Promise.resolve();
   Object.assign(el.style,box(from,'none')); if(DL) el.style.opacity='0';
   flyLayer.appendChild(el);
   return new Promise((res,rej)=>{
     setTimeout(()=>{
       if(sid!==SID){el.remove();rej(ABORT);return;}
       el.style.opacity='1';
-      const a=el.animate(kf,{duration:D,easing:'cubic-bezier(.45,.05,.35,1)',fill:'forwards'});
+      let fin=false; const done=()=>{if(fin)return;fin=true;el.remove();sid!==SID?rej(ABORT):res();};
+      try{
+        const a=el.animate(kf,{duration:D,easing:'cubic-bezier(.45,.05,.35,1)',fill:'forwards'});
+        a.onfinish=done;
+      }catch(x){}
       if(flip) setTimeout(()=>{el.innerHTML=f2?faceSVG(card):BACK;el.classList.toggle('bk',!f2);},D/2);
-      a.onfinish=()=>{el.remove();sid!==SID?rej(ABORT):res();};
+      setTimeout(done,D+400);   // 애니메이션이 멈춰도(화면 꺼짐 등) 게임은 계속
     },DL);
   });
 }
@@ -3002,7 +3007,21 @@ async function pump(){
     if(sid!==SID) break;
     applyView(e.view);
   }
-  playing=false; drainW.splice(0).forEach(r=>r());
+  if(sid===SID){ playing=false; drainW.splice(0).forEach(r=>r()); }
+}
+/* 방장에게서 전체 상태를 다시 받았을 때: 밀린 애니메이션은 버리고 바로 맞춤 */
+function hardSync(v){
+  SID++; Q.length=0; playing=false; flyLayer.innerHTML=''; pickLock=false;
+  document.querySelectorAll('.popTxt').forEach(e=>e.remove());
+  if(!v) return;
+  if(v.phase!=='end') hideOv('#resOv');
+  applyView(v);
+  if(v.phase==='play'){
+    if(v.turn===v.me&&v.seats[v.target]) setMsg(`<b>내 차례!</b> ${poss(v.target)} 카드를 골라요 (한 번 누르면 찜, 한 번 더 누르면 뽑기)`);
+    else if(v.target===v.me) setMsg(`${subj(v.turn)} <b>내 카드</b>를 고를 차례야!`);
+    else if(v.seats[v.turn]&&v.seats[v.target]) setMsg(`${subj(v.turn)} ${poss(v.target)} 카드를 고르는 중…`);
+    else setMsg('다시 연결됐어! 이어서 해요');
+  }else if(v.phase==='end'&&v.end&&$('#resOv').classList.contains('hidden')) showResult(v.end);
 }
 function drained(){return (!playing&&!Q.length)?Promise.resolve():new Promise(r=>drainW.push(r));}
 function applyView(v){
@@ -3189,7 +3208,7 @@ function goHome(){
   leaving=true;
   H.gid++; H.waiting=null; H.seats.forEach(p=>{try{p.conn&&p.conn.close();}catch(x){}});
   cleanupNet();
-  MODE=null; H.code=null;
+  MODE=null; H.code=null; myJoin=null; hideLost();
   resetClient();
   hideOv('#resOv'); hideOv('#lobbyOv'); $('#startOv').classList.remove('hidden');
   setMsg('시작 화면에서 골라요!');
@@ -3204,13 +3223,14 @@ function viewFor(i){
   return {me:i,phase:H.phase,short:H.short,code:H.code,
     seats:H.seats.map((p,j)=>({name:p.name,ava:p.ava,n:p.hand.length,out:p.out,role:j===0?'host':p.kind==='bot'?'bot':'friend'})),
     hand:H.seats[i].hand.map(c=>({...c})),discard:H.discard.slice(-6).map(c=>({...c})),discardN:H.discard.length,deckLeft:0,
-    turn:H.turn,target:H.target,sel:H.sel};
+    turn:H.turn,target:H.target,sel:H.sel,end:H.phase==='end'?H.lastEnd:null};
 }
 function emit(ev){
   H.seats.forEach((p,i)=>{
     if(p.kind==='bot') return;
     const e={...ev,view:viewFor(i)};
     if(ev.k==='draw'&&i!==ev.drawer&&i!==ev.target) e.card=null;
+    if(p.kind==='human'){ p.seq=(p.seq||0)+1; e.seq=p.seq; }
     if(p.kind==='me') onEvent(e);
     else if(p.conn&&p.conn.open){ try{p.conn.send({t:'ev',e});}catch(x){} }
   });
@@ -3293,7 +3313,7 @@ async function hostGame(){
     emit({k:'turn'}); await hdrain(); alive();
     let idx;
     if(S[cur].kind==='bot') idx=await botChoose(cur,t,alive);
-    else idx=await new Promise(res=>{H.waiting={seat:cur,resolve:res};});
+    else idx=await humanPick(cur,t);
     alive();
     await doDraw(cur,t,idx); alive();
     await outs(alive);
@@ -3301,7 +3321,24 @@ async function hostGame(){
   }
   const loser=S.findIndex(s=>s.hand.length>0);
   H.phase='end'; H.turn=H.target=-1; H.sel=null;
-  emit({k:'end',ranking:[...H.outOrder,loser],loser});
+  H.lastEnd={ranking:[...H.outOrder,loser],loser};
+  emit({k:'end',...H.lastEnd});
+}
+const TURN_MS=40000;
+function humanPick(cur,t){
+  return new Promise(res=>{
+    const t0=Date.now(); let warned=false, tm=null;
+    const w={seat:cur,resolve:i=>{clearInterval(tm);res(i);}}; H.waiting=w;
+    tm=setInterval(()=>{
+      if(H.waiting!==w){clearInterval(tm);return;}
+      const el=Date.now()-t0;
+      if(!warned&&el>TURN_MS-10000){ warned=true; emit({k:'info',text:H.seats[cur].name+', 10초 안에 카드를 골라 줘!'}); }
+      if(el>TURN_MS){
+        const n=H.seats[t].hand.length, i=(H.sel!=null&&H.sel<n)?H.sel:Math.floor(Math.random()*n);
+        H.waiting=null; emit({k:'info',text:'시간이 다 돼서 '+(H.sel!=null?'찜한':'아무')+' 카드를 뽑았어요'}); w.resolve(i);
+      }
+    },1000);
+  });
 }
 async function botChoose(c,t,alive){
   const S=H.seats, n=S[t].hand.length, idx=Math.floor(Math.random()*n), tHuman=S[t].kind!=='bot';
@@ -3387,12 +3424,7 @@ function hostRecv(L,d){
   L.seen=Date.now();
   const i=H.seats.findIndex(p=>p.cid===cid);
   if(d.t==='join'){
-    if(i>0){
-      const p=H.seats[i];
-      if(p.kind==='human'){ if(p.conn!==L&&!(p.conn&&p.conn.open)) p.conn=L; p.seen=Date.now(); try{p.conn.send({t:'ev',e:{k:'sync',view:viewFor(i)}});}catch(x){} return; }
-      if(H.phase==='lobby'&&p.away){ p.kind='human';p.away=false;p.conn=L;p.seen=Date.now(); emit({k:'info',text:p.name+' 다시 들어왔어!'}); lobbyEmit(); return; }
-      L.send({t:'err',m:'연결이 끊긴 사이에 컴퓨터가 대신 하고 있어. 이번 판이 끝나면 다시 들어와!'}); return;
-    }
+    if(i>0){ reclaim(i,L); return; }
     if(H.phase!=='lobby'){ L.send({t:'err',m:'이미 게임이 시작됐어. 이번 판이 끝나면 다시 들어와!'}); return; }
     if(H.seats.length>=MAXP){ L.send({t:'err',m:'방이 꽉 찼어 (최대 6명)'}); return; }
     const nm=uniqName(String(d.name||'친구').slice(0,8));
@@ -3400,12 +3432,22 @@ function hostRecv(L,d){
     emit({k:'info',text:nm+' 들어왔어!'}); lobbyEmit(); return;
   }
   if(i<=0) return;
-  const p=H.seats[i]; if(p.kind!=='human') return;
+  const p=H.seats[i];
+  if(d.t==='bye'){ if(p.conn===L) dropLink(L); return; }
+  if(p.away){ reclaim(i,L); return; }
+  if(p.kind!=='human') return;
   if(p.conn!==L){ if(p.conn&&p.conn.open) return; p.conn=L; }
   p.seen=Date.now();
   if(d.t==='ping') return;
   if(d.t==='bye'){ dropLink(L); return; }
   hostHandle(i,d);
+}
+function reclaim(i,L){
+  const p=H.seats[i], back=!!p.away;
+  p.kind='human'; p.away=false; p.conn=L; p.seen=Date.now();
+  if(back) emit({k:'info',text:p.name+' 다시 들어왔어!'});
+  try{L.send({t:'ev',e:{k:'sync',view:viewFor(i),seq:p.seq||0}});}catch(x){}
+  if(H.phase==='lobby') lobbyEmit();
 }
 function dropLink(L){
   const i=H.seats.findIndex(p=>p.conn===L); if(i<=0||leaving) return; const p=H.seats[i];
@@ -3422,7 +3464,7 @@ function hostTick(){
   const now=Date.now();
   H.seats.forEach(p=>{
     if(p.kind!=='human'||!p.conn) return;
-    if(now-(p.seen||now)>12000) dropLink(p.conn); else p.conn.send({t:'hb'});
+    if(now-(p.seen||now)>20000) dropLink(p.conn); else p.conn.send({t:'hb'});
   });
   updNet();
 }
@@ -3450,28 +3492,38 @@ function openRoom(name){
 }
 
 /* --- 참가자 --- */
+let gSeq=0, lost=false, lastSyncReq=0, myJoin=null;
 function joinRoom(name,code){
   if(!window.mqtt&&!window.Peer){toast('연결 기능을 못 불러왔어. 인터넷을 확인해줘',3500);return;}
   cleanupNet();
   MODE='guest'; resetClient(); keepAwake(); toast(code+'번 방 찾는 중…',3000);
-  let done=false; const join={t:'join',name,cid:CID}; lastHostMsg=Date.now();
+  gSeq=0; lost=false; hideLost();
+  let done=false; const join=myJoin={t:'join',name,cid:CID,code}; lastHostMsg=Date.now();
   const fail=m=>{ if(MODE!=='guest') return; toast(m,4500); goHome(); $('#codeIn').value=code; };
   const got=(L,d)=>{
-    if(done&&L!==hostLink) return;
     if(d.t==='ev'){
-      if(!done){ done=true; hostLink=L; joinT.forEach(clearTimeout); joinT=[];
-        mq.forEach(c=>{if(L.c!==c) try{c.end(true);}catch(e){}}); mq=mq.filter(c=>L.c===c);
+      if(!done){ done=true; joinT.forEach(clearTimeout); joinT=[];
         if(L.kind!=='p'&&peer){try{peer.destroy();}catch(e){} peer=null;}
         $('#startOv').classList.add('hidden'); }
-      lastHostMsg=Date.now(); onEvent(d.e);
-    }else if(d.t==='hb'){ lastHostMsg=Date.now(); }
-    else if(d.t==='err'){ done=true; fail(d.m); }
+      hostLink=L; lastHostMsg=Date.now(); if(lost) hideLost();
+      const e=d.e;
+      if(e.k==='sync'){ gSeq=e.seq||0; hardSync(e.view); return; }
+      if(e.seq!=null){
+        if(e.seq<=gSeq) return;                       // 같은 메시지가 두 번 옴
+        if(e.seq!==gSeq+1){ askSync(); return; }      // 중간에 빠진 메시지 → 전체 상태 다시 받기
+        gSeq=e.seq;
+      }
+      onEvent(e);
+    }else if(d.t==='hb'){ if(done){ hostLink=L; lastHostMsg=Date.now(); if(lost) hideLost(); } }
+    else if(d.t==='err'){ if(!done){ done=true; fail(d.m); } }
   };
   const gls=new Map();
   const gl=c=>{let L=gls.get(c);if(!L){L={kind:'m',c,send(x){pub(c,TOP+code+'/h',Object.assign({},x,{cid:CID}));}};gls.set(c,L);}return L;};
   mq=mqttAll((c,d)=>got(gl(c),d));
-  /* 연결(또는 다시 연결)될 때마다 방장에게 "나 여기 있어" */
-  mq.forEach(c=>c.on('connect',()=>c.subscribe(TOP+code+'/g/'+CID,{qos:1},()=>{ if(!done||(hostLink&&hostLink.c===c)) pub(c,TOP+code+'/h',join); })));
+  /* 중계 서버는 전부 연결해 둠: 쓰던 곳이 끊기면 다른 곳으로 바로 갈아탐 */
+  mq.forEach(c=>c.on('connect',()=>c.subscribe(TOP+code+'/g/'+CID,{qos:1},()=>{
+    if(!done||!hostLink||hostLink.c===c||!(hostLink.c&&hostLink.c.connected)){ if(done) hostLink=gl(c); pub(c,TOP+code+'/h',join); }
+  })));
   joinT.push(setTimeout(()=>{
     if(done||!window.Peer) return;
     try{
@@ -3482,20 +3534,46 @@ function joinRoom(name,code){
         const L={kind:'p',send(x){try{if(c.open)c.send(Object.assign({},x,{cid:CID}));}catch(e){}}};
         c.on('open',()=>{ if(!done) c.send(join); });
         c.on('data',d=>{ if(d&&typeof d==='object') got(L,d); });
-        c.on('close',()=>{ if(hostLink===L&&!leaving) fail('방장과 연결이 끊겼어'); });
+        c.on('close',()=>{ if(hostLink===L&&!leaving){ const m=mq.find(x=>x.connected); hostLink=m?gl(m):null; askSync(true); } });
       });
     }catch(e){}
   },3000));
   joinT.push(setTimeout(()=>{ if(!done) fail(code+'번 방을 못 찾았어. 번호가 맞는지, 방장 화면이 켜져 있는지 확인해줘'); },16000));
   hbT=setInterval(()=>{
-    if(!hostLink) return; hostLink.send({t:'ping'});
-    if(document.visibilityState==='visible'&&Date.now()-lastHostMsg>25000) fail('방장과 연결이 끊겼어');
+    if(!done) return;
+    // 쓰던 중계 서버가 끊겼으면 연결된 다른 곳으로
+    if(!hostLink||(hostLink.kind==='m'&&!hostLink.c.connected)){
+      const m=mq.find(x=>x.connected); if(m){ hostLink=gl(m); askSync(true); }
+    }
+    if(hostLink) hostLink.send({t:'ping'});
+    const quiet=Date.now()-lastHostMsg;
+    if(document.visibilityState==='visible'&&quiet>15000){
+      setLost();
+      if(quiet%9000<3000) mq.filter(x=>x.connected).forEach(x=>pub(x,TOP+code+'/h',join));   // 여러 길로 다시 노크
+    }
   },3000);
 }
+function askSync(force){
+  if(!hostLink||!myJoin) return;
+  if(!force&&Date.now()-lastSyncReq<1500) return;
+  lastSyncReq=Date.now(); hostLink.send(myJoin);
+}
+/* 연결이 잠깐 끊겼을 때: 쫓아내지 않고 기다리면서 계속 다시 연결 */
+function setLost(){
+  if(lost||MODE!=='guest'||leaving) return; lost=true;
+  let el=$('#lostOv');
+  if(!el){ el=document.createElement('div'); el.id='lostOv'; el.className='overlay'; document.body.appendChild(el); }
+  el.innerHTML=`<div class="sheet" style="max-width:420px"><div class="title" style="font-size:28px">연결이 잠깐 끊겼어</div>
+    <div class="hint" style="margin:8px 0 14px">다시 연결하는 중이야. 방장 화면이 켜져 있는지 확인해 줘!<br>연결되면 이 창은 저절로 사라져.</div>
+    <div class="row"><button class="btn r" id="lostLeave">나가기</button></div></div>`;
+  el.classList.remove('hidden');
+  $('#lostLeave').onclick=()=>{ hideLost(); goHome(); };
+}
+function hideLost(){ lost=false; const el=$('#lostOv'); if(el) el.classList.add('hidden'); }
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState!=='visible'||!MODE) return;
   keepAwake();
-  if(MODE==='guest'){ lastHostMsg=Date.now(); if(hostLink) hostLink.send({t:'join',name:''}); }
+  if(MODE==='guest'){ lastHostMsg=Date.now(); askSync(true); }
 });
 
 /* ================= 꽃가루 ================= */

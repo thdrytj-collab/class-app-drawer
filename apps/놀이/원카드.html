@@ -2799,12 +2799,21 @@ function viewFor(pi){
     top:top||null,suit:G.suit,attack:G.attack,turn:G.turn,dir:G.dir,deckN:G.deck.length,
     hand:me.hand.slice().sort((a,b)=>sortKey(a)-sortKey(b)),
     playable:G.phase==='play'&&G.turn===pi?me.hand.filter(canPlay).map(c=>c.id):[],
-    kAgain:G.kAgain,log:G.log.slice(-2),evs:G.evs,seq:G.seq,oc:G.oc?G.oc.pi:null,winner:G.winner};
+    kAgain:G.kAgain,log:G.log.slice(-2),evs:G.evs,seq:G.seq,vc:G.vc,oc:G.oc?G.oc.pi:null,winner:G.winner};
 }
 function broadcast(){
-  if(G.evs.length)G.seq++;
+  if(G.evs.length)G.seq++;G.vc=(G.vc||0)+1;armTurn();
   G.players.forEach((p,i)=>{if(p.link)p.link.send({t:'v',v:viewFor(i)})});
   V=viewFor(0);render();G.evs=[];
+}
+let turnT=null,turnWarn=null,turnKey='';
+function armTurn(){
+  if(!G)return;const p=G.players[G.turn];
+  const key=G.phase==='play'&&p&&!p.bot&&!p.out?G.turn+'|'+p.hand.length+'|'+G.attack+'|'+G.kAgain+'|'+G.deck.length:'';
+  if(key===turnKey)return;turnKey=key;clearTimeout(turnT);clearTimeout(turnWarn);
+  if(!key)return;const pi=G.turn;
+  turnWarn=setTimeout(()=>{if(G&&G.turn===pi&&G.phase==='play'){ev({k:'fx',t:G.players[pi].name+' 10초 남았어!'});broadcast()}},35000);
+  turnT=setTimeout(()=>{if(G&&G.turn===pi&&G.phase==='play'&&!G.players[pi].bot){log('시간이 다 돼서 '+G.players[pi].name+' 자동으로 받기');doDraw(pi)}},45000);
 }
 function handle(pi,a){
   if(!G||pi==null||!G.players[pi])return;
@@ -2822,7 +2831,7 @@ function act(a){if(isHost)handle(0,a);else if(hostLink)hostLink.send(a);else toa
    2순위: PeerJS 직접 연결 */
 const BROKERS=window.__brokers||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt'];
 const TOP='haenamdong-onecard/v4/';
-const CID=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+const CID=(()=>{let t=null;try{t=sessionStorage.getItem('oc-cid')}catch(e){}if(!t){t=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);try{sessionStorage.setItem('oc-cid',t)}catch(e){}}return t})();
 let mq=[], hostLink=null, hbT=null, lastHostMsg=0, joinT=[], wakeLock=null;
 const mlinks=new Map();
 function pub(c,topic,obj){try{if(c&&c.connected)c.publish(topic,JSON.stringify(obj),{qos:1})}catch(e){}}
@@ -2842,7 +2851,16 @@ function updateNet(){
   el.textContent=(m||p)?'연결 준비 완료 · 중계 서버 '+m+'곳'+(p?' + 직접 연결':''):'인터넷 연결을 확인하는 중…';
 }
 function keepAwake(){try{if(navigator.wakeLock&&!wakeLock)navigator.wakeLock.request('screen').then(w=>{wakeLock=w;w.addEventListener('release',()=>wakeLock=null)}).catch(()=>{})}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lastHostMsg=Date.now();if(ROOM)keepAwake()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lastHostMsg=Date.now();if(ROOM)keepAwake();if(!isHost&&hostLink&&myJoin)hostLink.send(myJoin)}});
+let myJoin=null,lostEl=null;
+function setLost(){
+  if(!ROOM||isHost||lostEl)return;
+  lostEl=document.createElement('div');lostEl.className='modal';
+  lostEl.innerHTML='<div class="sheet" style="text-align:center"><h2>연결이 잠깐 끊겼어</h2><p style="margin:0 0 14px">다시 연결하는 중이야. 방장 폰 화면이 켜져 있는지 확인해 줘!<br>연결되면 이 창은 저절로 사라져.</p><button class="btn" id="lostLeave">나가기</button></div>';
+  document.body.appendChild(lostEl);
+  lostEl.querySelector('#lostLeave').onclick=()=>{hideLost();cleanup();show('home')};
+}
+function hideLost(){if(lostEl){lostEl.remove();lostEl=null}}
 
 /* --- 방장 --- */
 function hlink(c,cid){const k=c._idx+'|'+cid;let L=mlinks.get(k);
@@ -2860,7 +2878,7 @@ function hostRecv(L,d){
   if(i<0)return;
   const p=G.players[i];
   if(p.link!==L){
-    if(p.link&&p.link.alive())return;          // 다른 길로 이미 연결돼 있음
+    if(d.t!=='join'&&p.link&&p.link.alive())return;   // 다른 길로 이미 연결돼 있음
     p.link=L;if(p.away){p.away=false;p.bot=false;p.name=p.base;toast(p.base+' 다시 들어옴')}
     broadcast();
   }
@@ -2907,23 +2925,23 @@ function joinRoom(name,code){
   if(!window.mqtt&&!window.Peer){toast('연결 기능을 불러오지 못했어',3500);return}
   isHost=false;ROOM=code;hostLink=null;let done=false;keepAwake();
   toast('방 찾는 중…',2500);
-  const join={t:'join',name,cid:CID};
-  const fail=m=>{if(!ROOM)return;toast(m,4000);cleanup();show('home')};
+  const join=myJoin={t:'join',name,cid:CID};
+  const fail=m=>{if(!ROOM)return;hideLost();toast(m,4000);cleanup();show('home')};
   const got=(L,d)=>{
-    if(L!==hostLink&&done)return;
     if(d.t==='v'){
-      if(!done){done=true;hostLink=L;joinT.forEach(clearTimeout);
-        mq.forEach(c=>{if(L.c!==c)try{c.end(true)}catch(e){}});mq=mq.filter(c=>L.c===c);
+      if(!done){done=true;joinT.forEach(clearTimeout);
         if(L.kind!=='p'&&peer){try{peer.destroy()}catch(e){}peer=null}}
-      lastHostMsg=Date.now();V=d.v;render();
-    }else if(d.t==='hb'){lastHostMsg=Date.now()}
-    else if(d.t==='err')fail(d.m);
+      hostLink=L;lastHostMsg=Date.now();hideLost();
+      if(V&&d.v.vc!=null&&V.vc!=null&&d.v.vc<V.vc&&d.v.phase===V.phase)return;   // 늦게 온 옛 화면
+      V=d.v;render();
+    }else if(d.t==='hb'){if(done){hostLink=L;lastHostMsg=Date.now();hideLost()}}
+    else if(d.t==='err'){if(!done){done=true;fail(d.m)}}
   };
   // 중계 서버들에 동시에 접속해서 먼저 답이 오는 곳을 씀
   mq=mqttAll((c,d)=>got(gl(c),d));
   const gls=new Map();
   function gl(c){let L=gls.get(c);if(!L){L={kind:'m',c,send(d){pub(c,TOP+code+'/h',Object.assign({},d,{cid:CID}))}};gls.set(c,L)}return L}
-  mq.forEach(c=>c.on('connect',()=>{c.subscribe(TOP+code+'/g/'+CID,{qos:1},()=>{if(!done)pub(c,TOP+code+'/h',join);else if(hostLink&&hostLink.c===c)pub(c,TOP+code+'/h',join)})}));
+  mq.forEach(c=>c.on('connect',()=>{c.subscribe(TOP+code+'/g/'+CID,{qos:1},()=>{if(!done||!hostLink||hostLink.c===c||!(hostLink.c&&hostLink.c.connected)){if(done)hostLink=gl(c);pub(c,TOP+code+'/h',join)}})}));
   // 직접 연결은 예비로 조금 뒤에 시도
   joinT.push(setTimeout(()=>{
     if(done||!window.Peer)return;
@@ -2934,15 +2952,21 @@ function joinRoom(name,code){
         const L={kind:'p',send(d){try{if(c.open)c.send(Object.assign({},d,{cid:CID}))}catch(e){}}};
         c.on('open',()=>{if(!done)c.send(join)});
         c.on('data',d=>{if(d&&typeof d==='object')got(L,d)});
-        c.on('close',()=>{if(hostLink===L)fail('방장과 연결이 끊겼어')});
+        c.on('close',()=>{if(hostLink===L){const m=mq.find(x=>x.connected);hostLink=m?gl(m):null;if(hostLink)hostLink.send(join)}});
       });
     }catch(e){}
   },3000));
   joinT.push(setTimeout(()=>{if(!done)fail('방을 못 찾았어. 방 번호가 맞는지, 방장 폰 화면이 켜져 있는지 확인해줘')},16000));
   clearInterval(hbT);
   hbT=setInterval(()=>{
-    if(!hostLink)return;hostLink.send({t:'ping'});
-    if(document.visibilityState==='visible'&&Date.now()-lastHostMsg>30000)fail('방장과 연결이 끊겼어');
+    if(!done)return;
+    if(!hostLink||(hostLink.kind==='m'&&!hostLink.c.connected)){const m=mq.find(x=>x.connected);if(m){hostLink=gl(m);hostLink.send(join)}}
+    if(hostLink)hostLink.send({t:'ping'});
+    const quiet=Date.now()-lastHostMsg;
+    if(document.visibilityState==='visible'&&quiet>15000){
+      setLost();
+      if(quiet%12000<4000)mq.filter(x=>x.connected).forEach(x=>pub(x,TOP+code+'/h',join));   // 여러 길로 다시 노크
+    }
   },4000);
 }
 function drawQR(code){
@@ -2958,6 +2982,7 @@ function cleanup(){
   const old=mq;mq=[];setTimeout(()=>old.forEach(c=>{try{c.end(true)}catch(e){}}),300);
   try{peer&&peer.destroy()}catch(e){}peer=null;hostLink=null;mlinks.clear();
   try{wakeLock&&wakeLock.release()}catch(e){}wakeLock=null;
+  clearTimeout(turnT);clearTimeout(turnWarn);turnKey='';hideLost();myJoin=null;
   G=null;V=null;ROOM=null;isHost=false;$('endM').classList.add('hide');
 }
 
